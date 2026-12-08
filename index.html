@@ -1,0 +1,918 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smyczek — nuty na skrzypce</title>
+<meta name="claude:search" content="Edytor nut na skrzypce w przeglądarce. Klikasz na pięciolinii lub piszesz z klawiatury, dodajesz tonację, łuki, belki, artykulację, smyczkowanie i dynamikę, a utwór można odsłuchać. Papierowy wygląd z kluczem wiolinowym i palcowaniem pod nutami. Notator muzyczny, edytor partytur.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Music&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#ece6dc; --paper:#fffdf8; --ink:#1f1b17; --muted:#7a7066; --line:#2a2520;
+    --accent:#b4532a; --accent-soft:#b4532a1f; --play:#2d6a74; --bar:#faf7f1; --border:#d9d0c3;
+    --danger:#c0392b;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);font:14px/1.4 Inter,system-ui,sans-serif}
+  button,select,input{font:inherit;color:inherit}
+
+  .bar{position:sticky;top:0;z-index:5;background:var(--bar);border-bottom:1px solid var(--border);padding:8px 16px;display:flex;flex-direction:column;gap:8px}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .brand{font-family:Fraunces,serif;font-weight:600;font-size:20px;margin-right:6px;letter-spacing:.2px}
+  .brand span{color:var(--accent)}
+  .grp{display:flex;align-items:center;gap:2px;padding:2px;background:#fff;border:1px solid var(--border);border-radius:9px}
+  .grp.plain{background:none;border:none;padding:0;gap:6px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:34px;height:34px;padding:0 9px;
+    border:0;border-radius:7px;background:transparent;cursor:pointer;white-space:nowrap}
+  .btn:hover{background:#0000000d}
+  .btn.on{background:var(--accent);color:#fff}
+  .btn:disabled{opacity:.3;cursor:default;background:transparent}
+  .btn.solid{background:#fff;border:1px solid var(--border)}
+  .btn.solid:hover{background:#f6f1ea}
+  .btn.primary{background:var(--play);color:#fff;border:0;padding:0 14px}
+  .btn.primary:hover{filter:brightness(1.1)}
+  .btn svg{display:block}
+  .acc{font-size:20px;font-family:"Noto Music","Apple Symbols",serif;line-height:1}
+  .sep{width:1px;height:24px;background:var(--border);margin:0 2px}
+  label.fld{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}
+  label.fld select,label.fld input{height:34px;border:1px solid var(--border);border-radius:7px;background:#fff;padding:0 8px;color:var(--ink)}
+  label.fld select:disabled{opacity:.45}
+  label.fld input{width:64px}
+  #dyn{font-family:Fraunces,Georgia,serif;font-style:italic;font-weight:700}
+  .spacer{flex:1}
+
+  main{max-width:1100px;margin:22px auto 60px;padding:0 16px}
+  .paper{background:var(--paper);border-radius:4px;box-shadow:0 1px 2px #0000001a,0 10px 30px #0000000f;padding:34px 28px 24px}
+  .head{text-align:center;margin-bottom:6px}
+  .head input{border:0;background:transparent;text-align:center;width:100%;outline:none}
+  .head input:focus{background:#00000006;border-radius:6px}
+  #title{font-family:Fraunces,serif;font-size:30px;font-weight:600}
+  #composer{color:var(--muted);text-align:right;font-style:italic;margin-top:2px}
+  #score{display:block;width:100%;user-select:none;-webkit-user-select:none;cursor:crosshair}
+  #score .staff line{stroke:var(--line);stroke-width:1}
+  #score .nt{color:var(--ink);cursor:pointer}
+  #score .nt .hit{fill:transparent}
+  #score .nt:hover .hit{fill:var(--accent-soft)}
+  #score .nt.sel{color:var(--accent)}
+  #score .nt.sel .hit{fill:var(--accent-soft)}
+  #score .nt.playing{color:var(--play)}
+  #score .hollow{fill:var(--paper);stroke:currentColor;stroke-width:1.8}
+  #score .ink{fill:var(--ink)}
+  #score .lbl{font:600 11px Inter,sans-serif;fill:var(--muted);text-anchor:middle}
+  #score .fing{font:600 12px Inter,sans-serif;fill:var(--play);text-anchor:middle}
+  #score .str{font:500 9px Inter,sans-serif;fill:var(--muted);text-anchor:middle;letter-spacing:.5px}
+  #score .dyn{font:italic 700 17px Fraunces,Georgia,serif;fill:currentColor;text-anchor:middle}
+  #score .tempo{font:600 13px Inter,sans-serif;fill:var(--ink)}
+  #score .ghost{color:var(--accent);opacity:.45;pointer-events:none}
+
+  .status{margin-top:12px;display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:13px;min-height:20px}
+  .status b{color:var(--ink);font-weight:600}
+  .help{margin-top:22px;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:4px 26px;color:var(--muted);font-size:13px}
+  .help h3{grid-column:1/-1;margin:0 0 4px;font:600 15px Fraunces,serif;color:var(--ink)}
+  .help div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed var(--border);padding:4px 0}
+  .help p{grid-column:1/-1;margin:10px 0 0;line-height:1.55}
+  kbd{font:600 11px ui-monospace,Menlo,monospace;background:#fff;border:1px solid var(--border);border-bottom-width:2px;border-radius:4px;padding:1px 5px;color:var(--ink)}
+  #file{display:none}
+
+  @media (max-width:640px){ .paper{padding:20px 8px} #title{font-size:22px} .bar{padding:8px} }
+  @media print{
+    body{background:#fff} .bar,.status,.help{display:none!important}
+    main{margin:0;max-width:none;padding:0} .paper{box-shadow:none;padding:0}
+    #score .nt .hit{fill:transparent!important} #score .nt.sel{color:var(--ink)}
+  }
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="row">
+    <div class="brand">Smy<span>czek</span></div>
+    <div class="grp" id="durs" title="Wartość rytmiczna"></div>
+    <div class="grp">
+      <button class="btn" id="dotBtn" title="Kropka przedłużająca (.)"><svg width="14" height="14"><circle cx="7" cy="7" r="3" fill="currentColor"/></svg></button>
+      <button class="btn" id="restBtn" title="Wstaw pauzę (R)"><svg width="16" height="28" viewBox="0 0 16 28"><path d="M5 3 L11 10 L6 16 L12 22 Q4 19 7 27" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="grp" title="Znaki chromatyczne zaznaczonej nuty">
+      <button class="btn acc" data-acc="1" title="Krzyżyk (#)">♯</button>
+      <button class="btn acc" data-acc="-1" title="Bemol (-)">♭</button>
+      <button class="btn acc" data-acc="0" title="Kasownik (N)">♮</button>
+    </div>
+    <div class="grp" title="Łuki i artykulacja zaznaczonej nuty">
+      <button class="btn" id="slurBtn" title="Łuk do następnej nuty (L) — ta sama wysokość = łuk wiązania"><svg width="24" height="16" viewBox="0 0 24 16"><path d="M2 5 C7 15 17 15 22 5 C17 12 7 12 2 5Z" fill="currentColor" stroke="currentColor" stroke-width="1"/></svg></button>
+      <button class="btn" id="staccBtn" title="Staccato (S)"><svg width="16" height="24" viewBox="0 0 16 24"><ellipse cx="8" cy="7" rx="5" ry="3.6" transform="rotate(-20 8 7)" fill="currentColor"/><circle cx="8" cy="18" r="2.3" fill="currentColor"/></svg></button>
+      <button class="btn" id="accentBtn" title="Akcent (>)"><svg width="18" height="14" viewBox="0 0 18 14"><path d="M2 2 L16 7 L2 12" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+      <span class="sep"></span>
+      <button class="btn" id="downBtn" title="Smyczek w dół (M)"><svg width="18" height="16" viewBox="0 0 18 16"><path d="M3 15 V3 H15 V15" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="3" y="2" width="12" height="4" fill="currentColor"/></svg></button>
+      <button class="btn" id="upBtn" title="Smyczek w górę (V)"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M2 2 L8 15 L14 2" fill="none" stroke="currentColor" stroke-width="1.7"/></svg></button>
+    </div>
+    <label class="fld" title="Dynamika od zaznaczonej nuty">Dynamika
+      <select id="dyn"><option value="">—</option><option>pp</option><option>p</option><option>mp</option><option>mf</option><option>f</option><option>ff</option></select>
+    </label>
+  </div>
+  <div class="row">
+    <label class="fld">Tonacja <select id="key"></select></label>
+    <label class="fld">Metrum
+      <select id="ts"><option>2/4</option><option>3/4</option><option>4/4</option><option>3/8</option><option>6/8</option></select>
+    </label>
+    <label class="fld">♩ =<input id="tempo" type="number" min="30" max="240" step="5"></label>
+    <button class="btn primary" id="playBtn" title="Odtwórz / zatrzymaj (Spacja)">▶ Graj</button>
+    <div class="spacer"></div>
+    <div class="grp">
+      <button class="btn" id="namesBtn" title="Pokaż nazwy dźwięków">Nazwy</button>
+      <button class="btn" id="fingBtn" title="Pokaż palcowanie (I pozycja)">Palcowanie</button>
+    </div>
+    <div class="grp plain">
+      <button class="btn solid" id="undoBtn" title="Cofnij (⌘Z)">↶</button>
+      <button class="btn solid" id="newBtn">Nowy</button>
+      <button class="btn solid" id="saveBtn" title="Zapisz do pliku .json">Zapisz</button>
+      <button class="btn solid" id="openBtn" title="Otwórz plik .json">Otwórz</button>
+      <button class="btn solid" id="printBtn" title="Drukuj / PDF">Drukuj</button>
+      <input type="file" id="file" accept=".json,application/json">
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="paper" id="paper">
+    <div class="head">
+      <input id="title" placeholder="Tytuł utworu" spellcheck="false">
+      <input id="composer" placeholder="kompozytor" spellcheck="false">
+    </div>
+    <svg id="score"></svg>
+  </section>
+  <div class="status"><span id="status"></span><span id="info"></span></div>
+
+  <section class="help">
+    <h3>Jak pisać</h3>
+    <div><span>Wstaw nutę</span><span>kliknij na pięciolinii</span></div>
+    <div><span>Wstaw nutę z klawiatury</span><span><kbd>C</kbd>…<kbd>A</kbd> <kbd>H</kbd>/<kbd>B</kbd></span></div>
+    <div><span>Wartość rytmiczna</span><span><kbd>1</kbd>–<kbd>5</kbd> &nbsp; kropka <kbd>.</kbd></span></div>
+    <div><span>Pauza</span><span><kbd>R</kbd></span></div>
+    <div><span>Krzyżyk / bemol / kasownik</span><span><kbd>#</kbd> <kbd>-</kbd> <kbd>N</kbd></span></div>
+    <div><span>Łuk do następnej nuty</span><span><kbd>L</kbd></span></div>
+    <div><span>Staccato / akcent</span><span><kbd>S</kbd> <kbd>&gt;</kbd></span></div>
+    <div><span>Smyczek w dół / w górę</span><span><kbd>M</kbd> <kbd>V</kbd></span></div>
+    <div><span>Wysokość zaznaczonej nuty</span><span><kbd>↑</kbd> <kbd>↓</kbd> (+<kbd>⇧</kbd> oktawa)</span></div>
+    <div><span>Poprzednia / następna nuta</span><span><kbd>←</kbd> <kbd>→</kbd></span></div>
+    <div><span>Usuń nutę</span><span><kbd>⌫</kbd></span></div>
+    <div><span>Odtwarzanie / cofnij</span><span><kbd>Spacja</kbd> &nbsp; <kbd>⌘</kbd>+<kbd>Z</kbd></span></div>
+    <p>Łuk łączy zaznaczoną nutę z następną — naciśnij <kbd>L</kbd> po kolejnych nutach, by wydłużyć łuk legato. Łuk między dwiema nutami tej samej wysokości to łuk wiązania: dźwięk trwa dalej bez nowego pociągnięcia smyczkiem. Ósemki i szesnastki w obrębie miary łączą się belkami automatycznie. Nowe nuty dostają znaki z wybranej tonacji.</p>
+  </section>
+</main>
+
+<script>
+(() => {
+  // ---------- stałe ----------
+  const HS = 6;               // pół odstępu między liniami (px)
+  const STAFF_TOP = 84;       // y górnej linii w obrębie systemu
+  const SYS_H = 232;          // wysokość jednego systemu
+  const PAD = 6;
+  const MIN_STEP = -3;        // G3 – pusta struna G
+  const MAX_STEP = 24;        // A7
+  const STORE = 'smyczek-v1';
+  const NAMES = ['c','d','e','f','g','a','h'];
+  const SEMI = [0,2,4,5,7,9,11];
+  const DURS = [
+    {t:32, n:'Cała nuta', k:'1'},
+    {t:16, n:'Półnuta', k:'2'},
+    {t:8,  n:'Ćwierćnuta', k:'3'},
+    {t:4,  n:'Ósemka', k:'4'},
+    {t:2,  n:'Szesnastka', k:'5'},
+  ];
+  const DUR_NAME = Object.fromEntries(DURS.map(d => [d.t, d.n.toLowerCase()]));
+  const STRINGS = [[76,'E'],[69,'A'],[62,'D'],[55,'G']];
+  const KEYS = [[0,'C-dur / a-moll'],[1,'G-dur / e-moll'],[2,'D-dur / h-moll'],[3,'A-dur / fis-moll'],[4,'E-dur / cis-moll'],
+    [5,'H-dur / gis-moll'],[6,'Fis-dur / dis-moll'],[-1,'F-dur / d-moll'],[-2,'B-dur / g-moll'],[-3,'Es-dur / c-moll'],
+    [-4,'As-dur / f-moll'],[-5,'Des-dur / b-moll'],[-6,'Ges-dur / es-moll']];
+  const SHARP_L = [3,0,4,1,5,2,6], FLAT_L = [6,2,5,1,4,0,3];      // kolejność liter
+  const SHARP_S = [10,7,11,8,5,9,6], FLAT_S = [6,9,5,8,4,7,3];    // pozycje na pięciolinii
+  const DYN_VOL = { pp:.35, p:.5, mp:.65, mf:.8, f:1, ff:1.2 };
+  const NOTE_FIELDS = ['step','dur','acc','dot','rest','slur','stacc','accent','bow','dyn'];
+
+  const $ = s => document.querySelector(s);
+  const mod7 = s => ((s % 7) + 7) % 7;
+  const octave = s => 4 + Math.floor(s / 7);
+  const yOf = s => STAFF_TOP + (10 - s) * HS;
+  const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+  const keyAcc = (letter, key = state.key || 0) =>
+    key > 0 ? (SHARP_L.slice(0, key).includes(letter) ? 1 : 0) :
+    key < 0 ? (FLAT_L.slice(0, -key).includes(letter) ? -1 : 0) : 0;
+
+  // ---------- stan ----------
+  function demo(){
+    // Oda do radości (L. van Beethoven) – D-dur
+    const N = (step, dur, x = {}) => ({ step, dur, acc: [3,0].includes(mod7(step)) ? 1 : 0, dot: false, rest: false, ...x });
+    return { title: 'Oda do radości', composer: 'L. van Beethoven', tempo: 104, ts: [4,4], key: 2, notes: [
+      N(3,8,{dyn:'mf',bow:'down'}), N(3,8), N(4,8), N(5,8),
+      N(5,8), N(4,8), N(3,8), N(2,8),
+      N(1,8,{slur:true}), N(1,8,{slur:true}), N(2,8,{slur:true}), N(3,8),
+      N(3,8,{dot:true,slur:true}), N(2,4), N(2,16),
+      N(3,8,{dyn:'f',bow:'down'}), N(3,8), N(4,8), N(5,8),
+      N(5,4,{slur:true}), N(4,4), N(3,4,{slur:true}), N(2,4), N(1,4,{slur:true}), N(2,4), N(3,4,{slur:true}), N(4,4),
+      N(3,8,{stacc:true}), N(1,8,{stacc:true}), N(2,8,{accent:true}), N(5,8,{bow:'up'}),
+      N(2,8,{dot:true,dyn:'p'}), N(1,4,{slur:true}), N(1,16),
+    ]};
+  }
+  let state = load() || demo();
+  state.key = state.key || 0;
+  const view = { names: false, fing: true };
+  const cur = { dur: 8, dot: false };
+  let sel = -1, selExplicit = false;
+  let history = [];
+  let sysInfo = [];
+  let playing = null;
+
+  function load(){
+    try { const s = JSON.parse(localStorage.getItem(STORE)); if (s && Array.isArray(s.notes)) return s; } catch(e){}
+    return null;
+  }
+  function save(){ try { localStorage.setItem(STORE, JSON.stringify(clean())); } catch(e){} }
+  function clean(){
+    return { title: state.title, composer: state.composer, tempo: state.tempo, ts: state.ts, key: state.key || 0,
+      notes: state.notes.map(n => Object.fromEntries(NOTE_FIELDS.filter(f => n[f] !== undefined && n[f] !== '' && n[f] !== null).map(f => [f, n[f]]))) };
+  }
+  function commit(){ history.push(JSON.stringify(clean())); if (history.length > 300) history.shift(); }
+  function undo(){
+    if (!history.length) return;
+    stop(); state = JSON.parse(history.pop());
+    sel = Math.min(sel, state.notes.length - 1);
+    syncInputs(); changed();
+  }
+  function changed(){ save(); render(); }
+
+  // ---------- muzyka ----------
+  const ticksOf = n => n.dur * (n.dot ? 1.5 : 1);
+  const measureTicks = () => state.ts[0] * 32 / state.ts[1];
+  const midiOf = (step, acc) => 60 + 12 * Math.floor(step / 7) + SEMI[mod7(step)] + (acc || 0);
+  function pitchName(step, acc){
+    const b = NAMES[mod7(step)];
+    let s = b;
+    if (acc === 1) s = b + 'is';
+    else if (acc === -1) s = b === 'h' ? 'b' : b === 'e' ? 'es' : b === 'a' ? 'as' : b + 'es';
+    return s[0].toUpperCase() + s.slice(1) + octave(step);
+  }
+  function fingering(m){
+    if (m < 55) return null;
+    for (const [open, s] of STRINGS) if (m >= open) {
+      const d = m - open;
+      const f = d === 0 ? '0' : d <= 2 ? '1' : d <= 4 ? '2' : d <= 6 ? '3' : d === 7 ? '4' : '↑';
+      return { s, f };
+    }
+  }
+  // łuk wiązania: łuk do następnej nuty o tej samej wysokości
+  function isTie(i){
+    const a = state.notes[i], b = state.notes[i + 1];
+    return !!(a && b && a.slur && !a.rest && !b.rest && a.step === b.step && (a.acc||0) === (b.acc||0));
+  }
+
+  // Podział na takty + znaki przykluczowe i przygodne
+  function computeMeasures(){
+    const mt = measureTicks(), ms = [];
+    let m = { idx: [], ticks: 0 };
+    state.notes.forEach((n, i) => {
+      m.idx.push(i); m.ticks += ticksOf(n);
+      if (m.ticks >= mt - 1e-9) { ms.push(m); m = { idx: [], ticks: 0 }; }
+    });
+    if (m.idx.length || !ms.length) ms.push(m);
+    for (const m of ms) {
+      const carry = {};
+      m.idx.forEach((i, j) => {
+        const n = state.notes[i];
+        if (n.rest) { n._eff = 0; n._show = null; return; }
+        const prev = carry[n.step] ?? keyAcc(mod7(n.step));
+        n._eff = n.acc || 0;
+        // nuta związana łukiem wiązania z poprzedniego taktu nie powtarza znaku
+        const tiedIn = j === 0 && i > 0 && isTie(i - 1);
+        n._show = n._eff !== prev && !tiedIn ? (n._eff === 0 ? 'nat' : n._eff) : null;
+        carry[n.step] = n._eff;
+      });
+    }
+    return ms;
+  }
+
+  // ---------- rysowanie: elementy ----------
+  const noteW = n => 22 + 13 * Math.log2(ticksOf(n) / 2 + 1) + (n._show ? 10 : 0) + (n.dot ? 5 : 0);
+  const L = (x1,y1,x2,y2,w=1.3) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="currentColor" stroke-width="${w}"/>`;
+
+  function headSVG(x, y, t){
+    const hollow = t >= 16, whole = t === 32;
+    return `<ellipse class="${hollow ? 'hollow' : ''}" cx="${x}" cy="${y}" rx="${whole ? 7.2 : 6.6}" ry="${whole ? 4.9 : 4.6}" transform="rotate(${whole ? -10 : -20} ${x} ${y})"/>`;
+  }
+  function ledgerSVG(x, step, oy){
+    let g = '';
+    const ln = s => L(x - 10.5, oy + yOf(s), x + 10.5, oy + yOf(s), 1.1);
+    if (step <= 0) for (let s = 0; s >= step; s -= 2) g += ln(s);
+    if (step >= 12) for (let s = 12; s <= step; s += 2) g += ln(s);
+    return g;
+  }
+  function accSVG(kind, x, y){
+    if (kind === 1) return L(x-2.4,y-11,x-2.4,y+12) + L(x+2.4,y-12,x+2.4,y+11) + L(x-5.5,y-2.5,x+5.5,y-5.5,2.6) + L(x-5.5,y+5.5,x+5.5,y+2.5,2.6);
+    if (kind === -1) return L(x-3,y-15,x-3,y+5) + `<path d="M${x-3},${y+5} C${x+7},${y} ${x+6},${y-7} ${x-3},${y-2}" fill="none" stroke="currentColor" stroke-width="1.7"/>`;
+    return L(x-3,y-12,x-3,y+5) + L(x+3,y-5,x+3,y+12) + L(x-3,y-2,x+3,y-4,2.6) + L(x-3,y+5,x+3,y+3,2.6);
+  }
+  function flagsSVG(sx, ey, up, count){
+    let g = '';
+    for (let k = 0; k < count; k++) {
+      const o = up ? ey + k * 7 : ey - k * 7, d = up ? 1 : -1;
+      g += `<path d="M${sx},${o} C${sx+1},${o+7*d} ${sx+11},${o+11*d} ${sx+8},${o+22*d} C${sx+9},${o+13*d} ${sx+3},${o+11*d} ${sx},${o+9*d} Z"/>`;
+    }
+    return g;
+  }
+  function restSVG(n, x, oy){
+    const Y = s => oy + yOf(s);
+    let g = '';
+    if (n.dur === 32) g = `<rect x="${x-6}" y="${Y(8)}" width="12" height="5.5"/>`;
+    else if (n.dur === 16) g = `<rect x="${x-6}" y="${Y(6)-5.5}" width="12" height="5.5"/>`;
+    else if (n.dur === 8) { const y = Y(6);
+      g = `<path d="M${x-3},${y-17} L${x+3},${y-9} L${x-2},${y-2} L${x+4},${y+5} Q${x-5},${y+2} ${x},${y+12}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>`;
+    } else { const y = Y(7), bottom = n.dur === 2 ? Y(1) : Y(3);
+      g = `<circle cx="${x-3}" cy="${y}" r="2.8"/><path d="M${x-3},${y+1.6} Q${x+1},${y+3} ${x+5},${y-2} L${x},${bottom}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>`;
+      if (n.dur === 2) { const y2 = Y(5);
+        g += `<circle cx="${x-5}" cy="${y2}" r="2.8"/><path d="M${x-5},${y2+1.6} Q${x-1},${y2+3} ${x+2.8},${y2-2}" fill="none" stroke="currentColor" stroke-width="1.5"/>`;
+      }
+    }
+    if (n.dot) g += `<circle cx="${x+11}" cy="${Y(7)}" r="2"/>`;
+    return g;
+  }
+  function defaultStem(n, oy){
+    const y = oy + yOf(n.step), up = n.step < 6, extra = n.dur === 2 ? 7 : 0;
+    return { up, ey: up ? Math.min(y - 38 - extra, oy + yOf(6)) : Math.max(y + 38 + extra, oy + yOf(6)), beamed: false };
+  }
+  function noteBody(n, x, oy, st){
+    const y = oy + yOf(n.step), t = n.dur;
+    let g = ledgerSVG(x, n.step, oy) + headSVG(x, y, t);
+    const hasStem = t < 32;
+    if (hasStem) {
+      const sx = st.up ? x + 6.1 : x - 6.1;
+      g += L(sx, st.up ? y - 1 : y + 1, sx, st.ey, 1.3);
+      if (!st.beamed && t <= 4) g += flagsSVG(sx, st.ey, st.up, t === 4 ? 1 : 2);
+    }
+    if (n.dot) g += `<circle cx="${x + 11}" cy="${n.step % 2 === 0 ? y - 3.5 : y}" r="2"/>`;
+    if (n._show) g += accSVG(n._show === 'nat' ? 0 : n._show, x - 16, y);
+    // artykulacja – po stronie główki przeciwnej do laski
+    const below = hasStem ? st.up : n.step < 6;
+    const d = below ? 1 : -1;
+    let ay = y + d * 11;
+    if (n.stacc) { g += `<circle cx="${x}" cy="${ay}" r="1.9"/>`; ay += d * 8; }
+    if (n.accent) { const ac = ay + d * 2; g += `<path d="M${x-6},${ac-3.5} L${x+6},${ac} L${x-6},${ac+3.5}" fill="none" stroke="currentColor" stroke-width="1.4"/>`; ay += d * 10; }
+    // smyczkowanie – zawsze nad pięciolinią / nutą
+    if (n.bow) {
+      let top = hasStem && st.up ? st.ey : y - 7;
+      if (!below) top = Math.min(top, ay);
+      const by = Math.min(oy + STAFF_TOP - 10, top - 9);
+      if (n.bow === 'down') g += `<path d="M${x-6},${by} V${by-9} H${x+6} V${by}" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="${x-6}" y="${by-9}" width="12" height="3.4"/>`;
+      else g += `<path d="M${x-5},${by-11} L${x},${by} L${x+5},${by-11}" fill="none" stroke="currentColor" stroke-width="1.4"/>`;
+    }
+    return g;
+  }
+  function keySigSVG(x, oy){
+    const k = state.key || 0, n = Math.abs(k), steps = k > 0 ? SHARP_S : FLAT_S;
+    let g = '';
+    for (let i = 0; i < n; i++) g += accSVG(k > 0 ? 1 : -1, x + 6 + i * 9, oy + yOf(steps[i]));
+    return `<g style="color:var(--ink)">${g}</g>`;
+  }
+
+  // grupy belek: kolejne ósemki/szesnastki w obrębie jednej miary
+  function beamGroups(m){
+    const beat = (state.ts[1] === 8 && state.ts[0] % 3 === 0) ? 12 : 8;
+    const groups = []; let g = [], gb = -1, t = 0;
+    const flush = () => { if (g.length >= 2) groups.push(g); g = []; gb = -1; };
+    for (const i of m.idx) {
+      const n = state.notes[i], b = Math.floor(t / beat + 1e-9);
+      if (n.rest || n.dur > 4) flush();
+      else { if (b !== gb) flush(); g.push(i); gb = b; }
+      t += ticksOf(n);
+    }
+    flush();
+    return groups;
+  }
+  function beamSVG(g, P, ST){
+    const ns = g.map(i => ({ i, n: state.notes[i], x: P[i].hx, y: P[i].oy + yOf(state.notes[i].step) }));
+    const avg = ns.reduce((a, o) => a + o.n.step, 0) / ns.length;
+    const up = avg < 6;
+    const sx = o => up ? o.x + 6.1 : o.x - 6.1;
+    const first = ns[0], last = ns[ns.length - 1], x0 = sx(first), x1 = sx(last);
+    const slope = clamp((last.y - first.y) / Math.max(1, x1 - x0), -0.25, 0.25) * 0.5;
+    const len = ns.some(o => o.n.dur === 2) ? 40 : 35;
+    const b = up ? Math.min(...ns.map(o => o.y - len - slope * (sx(o) - x0)))
+                 : Math.max(...ns.map(o => o.y + len - slope * (sx(o) - x0)));
+    const by = x => b + slope * (x - x0);
+    ns.forEach(o => ST[o.i] = { up, ey: by(sx(o)), beamed: true });
+    const T = 4.8, d = up ? 1 : -1;
+    const poly = (xa, xb, off) => `<path d="M${xa},${by(xa)+off*d} L${xb},${by(xb)+off*d} L${xb},${by(xb)+(off+T)*d} L${xa},${by(xa)+(off+T)*d} Z"/>`;
+    let s = poly(x0 - 0.65, x1 + 0.65, 0);
+    ns.forEach((o, k) => {
+      if (o.n.dur !== 2) return;
+      const prev = ns[k-1]?.n.dur === 2, next = ns[k+1]?.n.dur === 2;
+      if (next) s += poly(sx(o) - 0.65, sx(ns[k+1]) + 0.65, 7.5);
+      else if (!prev) s += k === ns.length - 1 ? poly(sx(o) - 10, sx(o) + 0.65, 7.5) : poly(sx(o) - 0.65, sx(o) + 10, 7.5);
+    });
+    return `<g class="ink">${s}</g>`;
+  }
+
+  // ---------- rysowanie: całość ----------
+  function render(){
+    const svg = $('#score');
+    const W = Math.max(320, svg.clientWidth || svg.parentNode.clientWidth);
+    const ms = computeMeasures(), mt = measureTicks();
+    const notes = state.notes, N = notes.length;
+    const avail = W - 2 * PAD, MPL = 14, MPR = 6;
+    const keyN = Math.abs(state.key || 0), keyW = keyN ? keyN * 9 + 6 : 0;
+    for (const m of ms) {
+      m.ws = m.idx.map(i => noteW(notes[i]));
+      m.w = Math.max(MPL + m.ws.reduce((a,b) => a + b, 0) + MPR, m.idx.length ? 0 : 140);
+    }
+    // pakowanie taktów w systemy
+    const systems = [];
+    for (const m of ms) {
+      let s = systems[systems.length - 1];
+      if (!s || (s.used + m.w > avail && s.ms.length)) {
+        const head = (systems.length ? 52 : 86) + keyW;
+        s = { ms: [], head, used: head }; systems.push(s);
+      }
+      s.ms.push(m); s.used += m.w;
+    }
+    // 1) pozycje nut
+    const P = [];
+    systems.forEach((s, si) => {
+      s.oy = si * SYS_H;
+      const last = si === systems.length - 1;
+      s.stretch = (!last || s.used > avail * 0.82) ? (avail - s.head) / (s.used - s.head) : 1;
+      let x = PAD + s.head;
+      for (const m of s.ms) {
+        m.x0 = x;
+        let nx = x + MPL * s.stretch;
+        m.idx.forEach((i, j) => {
+          P[i] = { hx: nx + (notes[i]._show ? 19 : 9) + 2, oy: s.oy, si };
+          nx += m.ws[j] * s.stretch;
+        });
+        x += m.w * s.stretch; m.x1 = x;
+      }
+    });
+    // 2) belki
+    const ST = {};
+    let beams = '';
+    for (const m of ms) for (const g of beamGroups(m)) beams += beamSVG(g, P, ST);
+    const stem = i => ST[i] || (ST[i] = defaultStem(notes[i], P[i].oy));
+
+    // 3) rysowanie
+    let out = '';
+    sysInfo = [];
+    const lastM = ms[ms.length - 1];
+    systems.forEach((s, si) => {
+      const oy = s.oy, info = { oy, heads: [] };
+      out += `<g class="staff">`;
+      for (let k = 0; k < 5; k++) { const y = oy + STAFF_TOP + k * 2 * HS; out += `<line x1="${PAD}" x2="${PAD + avail}" y1="${y}" y2="${y}"/>`; }
+      out += `<line x1="${PAD}" x2="${PAD}" y1="${oy + STAFF_TOP}" y2="${oy + STAFF_TOP + 48}"/></g>`;
+      out += `<text class="clef" data-x="${PAD + 4}" data-y="${oy + STAFF_TOP - 19}" x="${PAD + 4}" y="${oy + yOf(4)}" font-family="Noto Music, Bravura, Apple Symbols, Segoe UI Symbol, serif" font-size="60" style="fill:var(--ink)">𝄞</text>`;
+      out += keySigSVG(PAD + 42, oy);
+      if (si === 0) {
+        const tx = PAD + 62 + keyW;
+        out += `<g font-family="Fraunces, Georgia, serif" font-weight="600" font-size="27" text-anchor="middle" style="fill:var(--ink)">
+          <text x="${tx}" y="${oy + yOf(8) + 9.5}">${state.ts[0]}</text><text x="${tx}" y="${oy + yOf(4) + 9.5}">${state.ts[1]}</text></g>`;
+        out += `<text class="tempo" x="${PAD + 2}" y="${oy + 18}"><tspan font-family="Noto Music, Apple Symbols, serif" font-size="17">♩</tspan> = ${state.tempo}</text>`;
+      } else if (s.ms[0].idx.length) {
+        out += `<text x="${PAD}" y="${oy + STAFF_TOP - 32}" class="lbl" style="text-anchor:start">${ms.indexOf(s.ms[0]) + 1}</text>`;
+      }
+      for (const m of s.ms) {
+        for (const i of m.idx) {
+          const n = notes[i], hx = P[i].hx;
+          info.heads.push({ i, x: hx });
+          out += `<g id="n${i}" class="nt${i === sel ? ' sel' : ''}" data-i="${i}" fill="currentColor">`;
+          out += `<rect class="hit" x="${hx - 12}" y="${oy + 12}" width="24" height="${SYS_H - 28}" rx="5"/>`;
+          out += n.rest ? restSVG(n, hx, oy) : noteBody(n, hx, oy, stem(i));
+          const base = oy + STAFF_TOP + 48;
+          if (n.dyn) out += `<text class="dyn" x="${hx}" y="${base + 44}">${n.dyn}</text>`;
+          if (!n.rest) {
+            if (view.names) out += `<text class="lbl" x="${hx}" y="${base + 62}">${pitchName(n.step, n._eff)}</text>`;
+            if (view.fing) { const f = fingering(midiOf(n.step, n._eff));
+              if (f) out += `<text class="fing" x="${hx}" y="${base + 78}">${f.f}</text><text class="str" x="${hx}" y="${base + 89}">${f.s}</text>`;
+            }
+          }
+          out += `</g>`;
+        }
+        if (m.ticks >= mt - 1e-9) {
+          const over = m.ticks > mt + 1e-9, bx = m.x1;
+          const col = over ? 'var(--danger)' : 'var(--line)';
+          if (m === lastM) {
+            out += `<line x1="${bx - 6}" x2="${bx - 6}" y1="${oy + STAFF_TOP}" y2="${oy + STAFF_TOP + 48}" style="stroke:${col}" stroke-width="1"/>`;
+            out += `<rect x="${bx - 3.5}" y="${oy + STAFF_TOP}" width="3.5" height="48" style="fill:${col}"/>`;
+          } else {
+            out += `<line x1="${bx}" x2="${bx}" y1="${oy + STAFF_TOP}" y2="${oy + STAFF_TOP + 48}" style="stroke:${col}" stroke-width="${over ? 2 : 1}"/>`;
+          }
+          if (over) out += `<text x="${bx - 4}" y="${oy + 14}" font-size="11" style="fill:var(--danger)" text-anchor="end">za długi takt</text>`;
+        }
+      }
+      sysInfo.push(info);
+    });
+    out += beams;
+
+    // 4) łuki
+    const headY = k => P[k].oy + yOf(notes[k].rest ? 6 : notes[k].step);
+    function slur(a, b){
+      const tie = b === a + 1 && isTie(a);
+      const real = []; for (let k = a; k <= b; k++) if (!notes[k].rest) real.push(k);
+      if (!real.length) return '';
+      const upOf = k => notes[k].dur === 32 ? notes[k].step < 6 : stem(k).up;
+      const below = tie ? upOf(a) : real.filter(upOf).length * 2 >= real.length;
+      const d = below ? 1 : -1;
+      const stemSide = k => notes[k].dur < 32 && !notes[k].rest && stem(k).up !== below;
+      const ext = k => stemSide(k) ? stem(k).ey : headY(k) + d * 5;
+      const endY = k => tie ? headY(k) + d * 7 : (stemSide(k) ? stem(k).ey + d * 4 : headY(k) + d * 9);
+      let s = '';
+      // podział na fragmenty w obrębie systemów
+      let k0 = a;
+      while (k0 <= b) {
+        let k1 = k0; while (k1 + 1 <= b && P[k1 + 1].si === P[k0].si) k1++;
+        const sys = systems[P[k0].si];
+        const lOpen = k0 !== a, rOpen = k1 !== b;
+        const x1 = lOpen ? PAD + sys.head - 10 : P[k0].hx + (tie ? 6 : 1);
+        const x2 = rOpen ? PAD + avail - 2 : P[k1].hx - (tie ? 6 : 1);
+        let y1 = lOpen ? endY(k1) : endY(k0);
+        let y2 = rOpen ? y1 : endY(k1);
+        const dx = Math.max(4, x2 - x1);
+        const h = clamp(dx * 0.12, tie ? 3 : 5, 16);
+        let pk = below ? Math.max(y1, y2) + h : Math.min(y1, y2) - h;
+        for (let k = k0 + (lOpen ? 0 : 1); k <= k1 - (rOpen ? 0 : 1); k++) {
+          if (notes[k].rest) continue;
+          const e = ext(k) + d * 7;
+          pk = below ? Math.max(pk, e) : Math.min(pk, e);
+        }
+        const c = (pk - 0.125 * (y1 + y2)) / 0.75, c2 = c - d * 2.4, q = dx * 0.25;
+        s += `<path d="M${x1},${y1} C${x1 + q},${c} ${x2 - q},${c} ${x2},${y2} C${x2 - q},${c2} ${x1 + q},${c2} ${x1},${y1} Z" style="stroke:var(--ink)" stroke-width=".6"/>`;
+        k0 = k1 + 1;
+      }
+      return s;
+    }
+    let slurs = '';
+    for (let i = 0; i < N - 1; i++) {
+      if (!notes[i].slur) continue;
+      let j = i; while (j < N - 1 && notes[j].slur) j++;
+      slurs += slur(i, j);
+      i = j - 1;
+    }
+    out += `<g class="ink">${slurs}</g>`;
+
+    out += `<g id="ghost" class="ghost" fill="currentColor"></g>`;
+    const H = systems.length * SYS_H;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.setAttribute('height', H);
+    svg.innerHTML = out;
+    fitClefs(svg);
+    updateUI();
+  }
+
+  // dopasowanie klucza wiolinowego do pięciolinii niezależnie od czcionki
+  function fitClefs(svg){
+    svg.querySelectorAll('.clef').forEach(el => {
+      let b; try { b = el.getBBox(); } catch(e){ return; }
+      if (!b.height) return;
+      const s = 86 / b.height;
+      el.setAttribute('transform', `translate(${el.dataset.x} ${el.dataset.y}) scale(${s}) translate(${-b.x} ${-b.y})`);
+    });
+  }
+
+  // ---------- interfejs ----------
+  function durIcon(t){
+    const hollow = t >= 16;
+    let g = `<ellipse cx="9" cy="24" rx="5.6" ry="3.9" transform="rotate(-20 9 24)" ${hollow ? 'fill="none" stroke="currentColor" stroke-width="1.6"' : 'fill="currentColor"'}/>`;
+    if (t < 32) g += `<line x1="14.2" y1="23" x2="14.2" y2="4" stroke="currentColor" stroke-width="1.4"/>`;
+    for (let k = 0; k < (t === 4 ? 1 : t === 2 ? 2 : 0); k++) { const o = 4 + k * 6;
+      g += `<path d="M14.2,${o} C15,${o+5} 22,${o+8} 20,${o+15} C20.5,${o+9} 17,${o+8} 14.2,${o+7} Z" fill="currentColor"/>`; }
+    return `<svg width="22" height="30" viewBox="0 0 24 30">${g}</svg>`;
+  }
+  const durBox = $('#durs');
+  DURS.forEach(d => {
+    const b = document.createElement('button');
+    b.className = 'btn'; b.dataset.t = d.t; b.title = `${d.n} (${d.k})`;
+    b.innerHTML = durIcon(d.t);
+    b.onclick = () => setDur(d.t);
+    durBox.appendChild(b);
+  });
+  $('#key').innerHTML = KEYS.map(([v, n]) => `<option value="${v}">${n}${v ? ` (${Math.abs(v)}${v > 0 ? '♯' : '♭'})` : ''}</option>`).join('');
+
+  function updateUI(){
+    const sn = state.notes[sel];
+    const showDur = sn && selExplicit ? sn.dur : cur.dur;
+    const showDot = sn && selExplicit ? sn.dot : cur.dot;
+    const isNote = !!sn && !sn.rest;
+    durBox.querySelectorAll('.btn').forEach(b => b.classList.toggle('on', +b.dataset.t === showDur));
+    $('#dotBtn').classList.toggle('on', !!showDot);
+    document.querySelectorAll('[data-acc]').forEach(b => {
+      b.disabled = !isNote;
+      b.classList.toggle('on', isNote && (sn.acc || 0) === +b.dataset.acc && (sn.acc || 0) !== keyAcc(mod7(sn.step)));
+    });
+    const tog = (id, on, enabled = isNote) => { const b = $(id); b.disabled = !enabled; b.classList.toggle('on', enabled && !!on); };
+    tog('#slurBtn', sn?.slur, !!sn && sel < state.notes.length - 1);
+    tog('#staccBtn', sn?.stacc);
+    tog('#accentBtn', sn?.accent);
+    tog('#downBtn', sn?.bow === 'down');
+    tog('#upBtn', sn?.bow === 'up');
+    $('#dyn').disabled = !sn; $('#dyn').value = sn?.dyn || '';
+    $('#namesBtn').classList.toggle('on', view.names);
+    $('#fingBtn').classList.toggle('on', view.fing);
+    $('#undoBtn').disabled = !history.length;
+    $('#playBtn').textContent = playing ? '■ Stop' : '▶ Graj';
+    const total = state.notes.reduce((a,n) => a + ticksOf(n), 0);
+    $('#info').textContent = `${state.notes.length} nut · ${Math.ceil(total / measureTicks() - 1e-9) || 0} taktów`;
+    setStatus(sn ? describe(sn) : 'Kliknij na pięciolinii, aby dodać nutę.');
+  }
+  function describe(n){
+    const d = DUR_NAME[n.dur] + (n.dot ? ' z kropką' : '');
+    const extra = [];
+    if (n.slur) extra.push(isTie(sel) ? 'łuk wiązania' : 'łuk');
+    if (n.stacc) extra.push('staccato');
+    if (n.accent) extra.push('akcent');
+    if (n.bow) extra.push(n.bow === 'down' ? 'smyczek w dół' : 'smyczek w górę');
+    if (n.dyn) extra.push(`<i>${n.dyn}</i>`);
+    const tail = extra.length ? ' · ' + extra.join(', ') : '';
+    if (n.rest) return `Pauza · ${d}${tail}`;
+    const f = fingering(midiOf(n.step, n._eff));
+    let s = `<b>${pitchName(n.step, n._eff)}</b> · ${d}`;
+    if (!f) s += ' · poza skalą skrzypiec';
+    else s += ` · struna ${f.s}, ` + (f.f === '0' ? 'pusta' : f.f === '↑' ? 'wyższa pozycja' : `palec ${f.f}`);
+    return s + tail;
+  }
+  function setStatus(html){ $('#status').innerHTML = html; }
+
+  function syncInputs(){
+    $('#title').value = state.title || '';
+    $('#composer').value = state.composer || '';
+    $('#ts').value = state.ts.join('/');
+    $('#tempo').value = state.tempo;
+    $('#key').value = state.key || 0;
+  }
+
+  // ---------- edycja ----------
+  function select(i, explicit){ sel = i; selExplicit = !!explicit; render(); }
+  function insertNote(at, note){
+    commit();
+    state.notes.splice(at, 0, note);
+    sel = at; selExplicit = false;
+    changed();
+    if (!note.rest) preview(note);
+  }
+  function insertAfterSel(note){ insertNote(sel >= 0 ? sel + 1 : state.notes.length, note); }
+  function newNote(step, rest=false){ return { step, dur: cur.dur, dot: cur.dot, acc: rest ? 0 : keyAcc(mod7(step)), rest }; }
+
+  function setDur(t){
+    cur.dur = t;
+    const n = state.notes[sel];
+    if (n && selExplicit && n.dur !== t) { commit(); n.dur = t; changed(); } else render();
+  }
+  function toggleDot(){
+    const n = state.notes[sel];
+    if (n && selExplicit) { commit(); n.dot = !n.dot; cur.dot = n.dot; changed(); }
+    else { cur.dot = !cur.dot; render(); }
+  }
+  function setAcc(a){
+    const n = state.notes[sel];
+    if (!n || n.rest) return;
+    const def = keyAcc(mod7(n.step));
+    commit(); n.acc = (n.acc || 0) === a && a !== def ? def : a; changed();
+    preview(state.notes[sel]);
+  }
+  function toggleProp(prop, val = true){
+    const n = state.notes[sel];
+    if (!n) return;
+    if (prop !== 'slur' && n.rest) return;
+    if (prop === 'slur' && sel >= state.notes.length - 1) return;
+    commit();
+    if (n[prop] === val) delete n[prop]; else n[prop] = val;
+    changed();
+  }
+  function setDyn(v){
+    const n = state.notes[sel]; if (!n) return;
+    commit(); if (v) n.dyn = v; else delete n.dyn; changed();
+  }
+  function moveStep(d){
+    const n = state.notes[sel];
+    if (!n || n.rest) return;
+    const s = clamp(n.step + d, MIN_STEP, MAX_STEP);
+    if (s === n.step) return;
+    commit(); n.step = s; n.acc = keyAcc(mod7(s)); changed(); preview(n);
+  }
+  function remove(){
+    if (sel < 0) return;
+    commit(); state.notes.splice(sel, 1);
+    sel = Math.min(sel, state.notes.length) - 1;
+    if (sel < 0 && state.notes.length) sel = 0;
+    selExplicit = true;
+    changed();
+  }
+  function changeKey(k){
+    commit();
+    const old = state.key || 0;
+    // nuty bez znaków przygodnych przechodzą do nowej tonacji
+    for (const n of state.notes) if (!n.rest && (n.acc || 0) === keyAcc(mod7(n.step), old)) n.acc = keyAcc(mod7(n.step), k);
+    state.key = k; changed();
+  }
+  function nearestStep(letter){
+    let ref = 4;
+    for (let i = sel >= 0 ? sel : state.notes.length - 1; i >= 0; i--) if (!state.notes[i].rest) { ref = state.notes[i].step; break; }
+    let best = null;
+    for (let s = MIN_STEP; s <= MAX_STEP; s++) if (mod7(s) === letter && (best === null || Math.abs(s - ref) < Math.abs(best - ref))) best = s;
+    return best;
+  }
+
+  // ---------- mysz ----------
+  const svg = $('#score');
+  function locate(e){
+    const r = svg.getBoundingClientRect();
+    const vb = svg.viewBox.baseVal, k = vb.width / r.width;
+    const x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k;
+    const si = Math.floor(y / SYS_H);
+    if (si < 0 || si >= sysInfo.length) return null;
+    const ly = y - si * SYS_H;
+    if (ly < 8 || ly > STAFF_TOP + 48 + 34) return null;
+    const step = clamp(Math.round(10 - (ly - STAFF_TOP) / HS), MIN_STEP, MAX_STEP);
+    return { x, si, step };
+  }
+  const minX = () => PAD + 52 + (Math.abs(state.key || 0) ? Math.abs(state.key) * 9 + 6 : 0);
+  svg.addEventListener('mousemove', e => {
+    const ghost = $('#ghost'); if (!ghost) return;
+    if (e.target.closest('.nt')) { ghost.innerHTML = ''; return; }
+    const p = locate(e);
+    if (!p || p.x < minX()) { ghost.innerHTML = ''; return; }
+    const oy = sysInfo[p.si].oy;
+    ghost.innerHTML = ledgerSVG(p.x, p.step, oy) + headSVG(p.x, oy + yOf(p.step), cur.dur);
+    setStatus(`Dodaj: <b>${pitchName(p.step, keyAcc(mod7(p.step)))}</b> · ${DUR_NAME[cur.dur]}${cur.dot ? ' z kropką' : ''}`);
+  });
+  svg.addEventListener('mouseleave', () => { const g = $('#ghost'); if (g) g.innerHTML = ''; updateUI(); });
+  svg.addEventListener('click', e => {
+    const nt = e.target.closest('.nt');
+    if (nt) { const i = +nt.dataset.i; select(i, true); const n = state.notes[i]; if (!n.rest) preview(n); return; }
+    const p = locate(e);
+    if (!p || p.x < minX()) { if (sel >= 0) select(-1); return; }
+    const heads = sysInfo[p.si].heads;
+    let at = state.notes.length;
+    const after = heads.find(h => h.x > p.x);
+    if (after) at = after.i; else if (heads.length) at = heads[heads.length - 1].i + 1;
+    insertNote(at, newNote(p.step));
+  });
+
+  // ---------- klawiatura ----------
+  document.addEventListener('keydown', e => {
+    if (e.target.closest?.('input, select, textarea')) return;
+    const k = e.key;
+    if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const letters = { c:0, d:1, e:2, f:3, g:4, a:5, h:6, b:6 };
+    const lk = k.toLowerCase();
+    if (lk in letters && k.length === 1) { insertAfterSel(newNote(nearestStep(letters[lk]))); return; }
+    const d = DURS.find(d => d.k === k);
+    if (d) { setDur(d.t); return; }
+    switch (k) {
+      case 'r': case 'R': insertAfterSel(newNote(6, true)); break;
+      case '.': toggleDot(); break;
+      case '#': case '+': setAcc(1); break;
+      case '-': setAcc(-1); break;
+      case 'n': case 'N': case '=': setAcc(0); break;
+      case 'l': case 'L': toggleProp('slur'); break;
+      case 's': case 'S': toggleProp('stacc'); break;
+      case '>': toggleProp('accent'); break;
+      case 'm': case 'M': toggleProp('bow', 'down'); break;
+      case 'v': case 'V': toggleProp('bow', 'up'); break;
+      case 'ArrowUp': e.preventDefault(); moveStep(e.shiftKey ? 7 : 1); break;
+      case 'ArrowDown': e.preventDefault(); moveStep(e.shiftKey ? -7 : -1); break;
+      case 'ArrowLeft': e.preventDefault(); if (state.notes.length) select(sel < 0 ? state.notes.length - 1 : Math.max(0, sel - 1), true); break;
+      case 'ArrowRight': e.preventDefault(); if (state.notes.length) select(Math.min(state.notes.length - 1, sel + 1), true); break;
+      case 'Backspace': case 'Delete': e.preventDefault(); remove(); break;
+      case 'Escape': select(-1); break;
+      case ' ': e.preventDefault(); togglePlay(); break;
+    }
+  });
+
+  // ---------- dźwięk ----------
+  let ac = null;
+  function audio(){ ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); return ac; }
+  function voice(midi, t, d, out, vol = 0.8, accent = false){
+    const a = audio(), f = 440 * 2 ** ((midi - 69) / 12);
+    const g = a.createGain(), lp = a.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = Math.min(5000, f * (5 + vol * 3)); lp.Q.value = 0.7;
+    const body = a.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 2800; body.gain.value = 4; body.Q.value = 1;
+    const o1 = a.createOscillator(), o2 = a.createOscillator();
+    o1.type = o2.type = 'sawtooth'; o1.frequency.value = o2.frequency.value = f; o2.detune.value = 6;
+    const lfo = a.createOscillator(), lg = a.createGain();
+    lfo.frequency.value = 5.6; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f * 0.006, t + Math.min(0.4, d * 0.7));
+    lfo.connect(lg); lg.connect(o1.frequency); lg.connect(o2.frequency);
+    o1.connect(lp); o2.connect(lp); lp.connect(body); body.connect(g); g.connect(out);
+    const atk = Math.min(accent ? 0.02 : 0.07, d * 0.3), rel = Math.min(0.08, d * 0.3), end = t + d, pk = 0.2 * vol;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(accent ? pk * 1.8 : pk, t + atk);
+    if (accent) g.gain.linearRampToValueAtTime(pk, Math.max(t + atk + 0.005, Math.min(end - rel, t + atk + 0.12)));
+    g.gain.linearRampToValueAtTime(pk * 0.85, Math.max(t + atk + 0.01, end - rel));
+    g.gain.linearRampToValueAtTime(0, end);
+    [o1, o2, lfo].forEach(o => { o.start(t); o.stop(end + 0.05); });
+  }
+  function preview(n){
+    if (playing) return;
+    const a = audio(), out = a.createGain(); out.gain.value = 0.5; out.connect(a.destination);
+    computeMeasures();
+    voice(midiOf(n.step, n._eff), a.currentTime + 0.01, 0.4, out);
+  }
+  function togglePlay(){ playing ? stop() : play(); }
+  function play(){
+    const notes = state.notes, N = notes.length;
+    if (!N) return;
+    computeMeasures();
+    const a = audio(), out = a.createGain(); out.gain.value = 0.55; out.connect(a.destination);
+    const spt = 60 / state.tempo / 8;
+    const start = sel >= 0 && selExplicit ? sel : 0;
+    let level = DYN_VOL.mf;
+    for (let i = 0; i < start; i++) if (notes[i].dyn) level = DYN_VOL[notes[i].dyn];
+    let t = a.currentTime + 0.08;
+    const t0 = a.currentTime, timers = [], tied = new Set();
+    for (let i = start; i < N; i++) {
+      const n = notes[i], d = ticksOf(n) * spt;
+      if (n.dyn) level = DYN_VOL[n.dyn];
+      if (!n.rest && !tied.has(i)) {
+        let total = d, j = i;
+        while (isTie(j)) { j++; total += ticksOf(notes[j]) * spt; tied.add(j); }
+        const last = notes[j];
+        const f = last.stacc ? 0.45 : last.slur ? 1.02 : 0.9;
+        const len = total - ticksOf(last) * spt * (1 - f);
+        voice(midiOf(n.step, n._eff), t, len, out, level, !!n.accent);
+      }
+      timers.push(setTimeout(() => {
+        document.querySelectorAll('.nt.playing').forEach(el => el.classList.remove('playing'));
+        document.getElementById('n' + i)?.classList.add('playing');
+      }, (t - t0) * 1000));
+      t += d;
+    }
+    timers.push(setTimeout(stop, (t - t0) * 1000 + 60));
+    playing = { timers, out };
+    updateUI();
+  }
+  function stop(){
+    if (!playing) return;
+    playing.timers.forEach(clearTimeout);
+    const o = playing.out; playing = null;
+    try { o.gain.setTargetAtTime(0, ac.currentTime, 0.02); } catch(e){}
+    setTimeout(() => { try { o.disconnect(); } catch(e){} }, 200);
+    document.querySelectorAll('.nt.playing').forEach(el => el.classList.remove('playing'));
+    updateUI();
+  }
+
+  // ---------- przyciski ----------
+  $('#dotBtn').onclick = toggleDot;
+  $('#restBtn').onclick = () => insertAfterSel(newNote(6, true));
+  document.querySelectorAll('[data-acc]').forEach(b => b.onclick = () => setAcc(+b.dataset.acc));
+  $('#slurBtn').onclick = () => toggleProp('slur');
+  $('#staccBtn').onclick = () => toggleProp('stacc');
+  $('#accentBtn').onclick = () => toggleProp('accent');
+  $('#downBtn').onclick = () => toggleProp('bow', 'down');
+  $('#upBtn').onclick = () => toggleProp('bow', 'up');
+  $('#dyn').onchange = e => { setDyn(e.target.value); e.target.blur(); };
+  $('#key').onchange = e => { changeKey(+e.target.value); e.target.blur(); };
+  $('#playBtn').onclick = togglePlay;
+  $('#undoBtn').onclick = undo;
+  $('#namesBtn').onclick = () => { view.names = !view.names; render(); };
+  $('#fingBtn').onclick = () => { view.fing = !view.fing; render(); };
+  $('#ts').onchange = e => { commit(); state.ts = e.target.value.split('/').map(Number); changed(); e.target.blur(); };
+  $('#tempo').onchange = e => { state.tempo = clamp(+e.target.value || 90, 30, 240); e.target.value = state.tempo; changed(); };
+  $('#title').oninput = e => { state.title = e.target.value; save(); };
+  $('#composer').oninput = e => { state.composer = e.target.value; save(); };
+  $('#newBtn').onclick = () => {
+    stop(); commit();
+    state = { title: '', composer: '', tempo: 90, ts: [4,4], key: 0, notes: [] };
+    sel = -1; syncInputs(); changed(); $('#title').focus();
+    if (history.length) setTimeout(() => setStatus('Nowy utwór. Poprzedni możesz przywrócić przyciskiem ↶ (⌘Z).'), 0);
+  };
+  const framed = (() => { try { return window.top !== window; } catch(e){ return true; } })();
+  if (framed) { $('#printBtn').style.display = 'none'; $('#saveBtn').textContent = 'Kopiuj'; $('#saveBtn').title = 'Skopiuj utwór (JSON) do schowka'; }
+  $('#saveBtn').onclick = async () => {
+    if (framed) {
+      try { await navigator.clipboard.writeText(JSON.stringify(clean(), null, 2)); setStatus('Skopiowano utwór do schowka — wklej go do pliku .json, by otworzyć później.'); }
+      catch(e){ setStatus('Nie udało się skopiować do schowka.'); }
+      return;
+    }
+    const blob = new Blob([JSON.stringify(clean(), null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (state.title || 'nuty').replace(/[^\p{L}\p{N} _-]/gu, '').trim().replace(/\s+/g, '_') + '.json';
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  $('#openBtn').onclick = () => $('#file').click();
+  $('#file').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const s = JSON.parse(await f.text());
+      if (!Array.isArray(s.notes)) throw 0;
+      stop(); commit();
+      state = { title: s.title || '', composer: s.composer || '', tempo: s.tempo || 90, ts: s.ts || [4,4], key: s.key || 0, notes: s.notes };
+      sel = -1; syncInputs(); changed();
+    } catch { setStatus('Nie udało się odczytać pliku.'); }
+    e.target.value = '';
+  };
+  $('#printBtn').onclick = () => { sel = -1; render(); window.print(); };
+
+  let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 80); });
+  syncInputs(); render();
+  if (document.fonts) document.fonts.ready.then(render);
+})();
+</script>
+</body>
+</html>
