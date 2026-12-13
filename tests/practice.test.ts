@@ -5,7 +5,16 @@ import { evaluate, measure, ranges, summarize, yin, type Expected, type Frame } 
 const SR = 48000, WIN = 1024, HOP = 0.02;
 const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
 
-interface Tone { t: number; len: number; midi: number; cents?: number; vib?: number; gap?: number }
+interface Tone {
+  t: number; len: number; midi: number; cents?: number; vib?: number; gap?: number;
+  /** siła kolejnych harmonicznych (domyślnie jak piła: 1/h) */
+  harm?: number[];
+  /** głośność na początku nuty (0 = od ciszy; 0.4 = zmiana smyczka bez przerwy) */
+  attackFrom?: number;
+  /** poślizg od tego dźwięku (MIDI) przez pierwsze 60 ms */
+  glideFrom?: number;
+  amp?: number;
+}
 
 /** Syntetyczne „skrzypce”: piła z wibrato, narastaniem i krótką przerwą przy zmianie smyczka. */
 function render(tones: Tone[], dur: number, noise = 0.002) {
@@ -15,12 +24,15 @@ function render(tones: Tone[], dur: number, noise = 0.002) {
   for (const n of tones) {
     const f0 = hz(n.midi) * 2 ** ((n.cents ?? 0) / 1200), a = Math.floor(n.t * SR), b = Math.floor((n.t + n.len - (n.gap ?? 0.03)) * SR);
     let ph = 0; const H = Math.max(1, Math.min(8, Math.floor(15000 / f0)));
+    const w = Array.from({ length: H }, (_, h) => n.harm?.[h] ?? (n.harm ? 0 : 1 / (h + 1)));
+    const g0 = n.glideFrom !== undefined ? hz(n.glideFrom) / f0 : 1, a0 = n.attackFrom ?? 0;
     for (let i = Math.max(0, a); i < Math.min(out.length, b); i++) {
-      const tt = (i - a) / SR, f = f0 * (1 + (n.vib ?? 0) * Math.sin(2 * Math.PI * 5.5 * tt));
+      const tt = (i - a) / SR, glide = tt < 0.06 ? g0 + (1 - g0) * tt / 0.06 : 1;
+      const f = f0 * glide * (1 + (n.vib ?? 0) * Math.sin(2 * Math.PI * 5.5 * tt));
       ph += f / SR; ph -= Math.floor(ph);
-      const env = Math.min(1, tt / 0.03) * Math.min(1, (b - i) / SR / 0.02);
+      const env = (a0 + (1 - a0) * Math.min(1, tt / 0.04)) * Math.min(1, (b - i) / SR / 0.02) * (n.amp ?? 1);
       // pierwsze harmoniczne piły (bez aliasingu), jak jasne brzmienie smyczka
-      let v = 0; for (let h = 1; h <= H; h++) v += Math.sin(2 * Math.PI * h * ph) / h;
+      let v = 0; for (let h = 1; h <= H; h++) v += w[h - 1] * Math.sin(2 * Math.PI * h * ph);
       out[i] += 0.2 * env * v;
     }
   }
@@ -37,8 +49,8 @@ function frames(sig: Float32Array): Frame[] {
 // D-dur: D5 E5 Fis5 G5 A5 A5 (ćwierćnuty, 0,5 s), potem półnuta
 const MEL = [74, 76, 78, 79, 81, 81];
 const exp: Expected[] = MEL.map((m, k) => ({ i: k, t: 0.5 + k * 0.5, len: 0.5, midi: m, measure: k >> 2 }));
-const play = (mod: (t: Tone, k: number) => Tone | null = t => t) =>
-  evaluate(exp, frames(render(exp.map((e, k) => mod({ t: e.t, len: e.len, midi: e.midi, vib: 0.004 }, k)).filter(Boolean) as Tone[], 4)));
+const play = (mod: (t: Tone, k: number) => Tone | null = t => t, noise = 0.002, ex = exp) =>
+  evaluate(ex, frames(render(ex.map((e, k) => mod({ t: e.t, len: e.len, midi: e.midi, vib: 0.004 }, k)).filter(Boolean) as Tone[], 4.5, noise)));
 
 describe('wykrywanie wysokości', () => {
   it.each([55, 62, 69, 76, 88])('rozpoznaje dźwięk MIDI %i (od G na strunie G do wysokich pozycji)', m => {
@@ -83,15 +95,44 @@ describe('ocena gry', () => {
     expect(summarize(r).weak).toEqual([1]);
   });
   it('spóźnione wejście jednej nuty obniża ocenę rytmu', () => {
-    const r = play((t, k) => k === 2 ? { ...t, t: t.t + 0.2, len: t.len - 0.2 } : k === 1 ? { ...t, len: t.len + 0.2 } : t);
-    expect(r[2].onset!).toBeGreaterThan(0.12);
+    const r = play((t, k) => k === 2 ? { ...t, t: t.t + 0.15, len: t.len - 0.15 } : k === 1 ? { ...t, len: t.len + 0.15 } : t);
+    expect(r[2].onset!).toBeGreaterThan(0.1);
     expect(r[2].tips).toContain('za późno');
-    expect(r[2].grade).toBe('ok');
+    expect(r[2].grade).toBe('good');   // dźwięk dobry – spóźnienie widać w rytmie i podpowiedzi
+    const r2 = play((t, k) => k === 2 ? { ...t, t: t.t + 0.3, len: t.len - 0.3 } : k === 1 ? { ...t, len: t.len + 0.3 } : t);
+    expect(r2[2].grade).toBe('ok');
     expect(summarize(r).rhythm).toBeLessThan(summarize(play()).rhythm);
   });
   it('stałe opóźnienie sprzętu (60 ms) nie psuje oceny rytmu', () => {
     const r = play(t => ({ ...t, t: t.t + 0.06 }));
     expect(r.every(x => x.grade === 'good')).toBe(true);
+  });
+  it('słaba podstawa (jak na strunie G) – dźwięk nadal rozpoznany, nie o oktawę za wysoko', () => {
+    const low: Expected[] = [55, 57, 59, 60, 62, 62].map((m, k) => ({ i: k, t: 0.5 + k * 0.5, len: 0.5, midi: m, measure: 0 }));
+    const r = play(t => ({ ...t, harm: [0.25, 1, 0.7, 0.5, 0.35, 0.25, 0.2, 0.1] }), 0.002, low);
+    expect(r.map(x => x.grade)).toEqual(Array(6).fill('good'));
+  });
+  it('uczeń stale spóźniony o 0,2 s (gra za kursorem) – dźwięki trafione, uwaga o rytmie', () => {
+    const r = play(t => ({ ...t, t: t.t + 0.2 }));
+    expect(r.every(x => x.cents !== null && Math.abs(x.cents) <= 10)).toBe(true);
+    expect(r.every(x => x.grade !== 'bad' && x.grade !== 'miss')).toBe(true);
+    expect(r.filter(x => x.tips.includes('za późno')).length).toBeGreaterThanOrEqual(4);
+    expect(summarize(r).lag).toBeGreaterThan(0.08);
+  });
+  it('legato: powtórzona nuta ze zmianą smyczka bez przerwy też jest osobnym wejściem', () => {
+    const r = play((t, k) => ({ ...t, gap: 0, attackFrom: k === 5 ? 0.35 : k ? 0.6 : 0 }));
+    expect(r.map(x => x.grade)).toEqual(Array(6).fill('good'));
+    expect(r[5].onset).not.toBeNull();
+    expect(Math.abs(r[5].onset!)).toBeLessThan(0.08);
+  });
+  it('legato bez słyszalnej zmiany smyczka: powtórzona nuta oceniana po wysokości', () => {
+    const r = play((t, k) => k === 5 ? null : k === 4 ? { ...t, len: 1, gap: 0.03 } : t);
+    expect(r[5].grade).toBe('good');
+  });
+  it('poślizg między nutami i szum w pokoju nie psują oceny', () => {
+    const r = play((t, k) => ({ ...t, gap: 0.01, glideFrom: k ? MEL[k - 1] : undefined, amp: 0.5, vib: 0.01 }), 0.012);
+    expect(r.filter(x => x.grade === 'good').length).toBeGreaterThanOrEqual(5);
+    expect(r.every(x => x.grade !== 'bad' && x.grade !== 'miss')).toBe(true);
   });
   it('takty do poćwiczenia łączą się w zakresy', () => {
     expect(ranges([1, 2, 5])).toEqual([[1, 2], [5, 5]]);

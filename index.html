@@ -200,6 +200,16 @@
   <div class="acts"><button class="btn primary" value="close">OK</button></div>
 </form></dialog>
 
+<div id="lnTuner" class="ln-tuner" hidden>
+  <div class="lt-col"><span class="lab">Nuta</span><b id="ltTarget">–</b></div>
+  <div class="lt-mid">
+    <div class="lt-meter"><span class="lt-zone"></span><div class="lt-needle" id="ltNeedle"></div></div>
+    <div class="lt-scale"><span>za nisko</span><span>czysto</span><span>za wysoko</span></div>
+  </div>
+  <div class="lt-col"><span class="lab">Grasz</span><b id="ltPlayed">–</b><small id="ltCents"></small></div>
+  <button type="button" class="btn solid" id="ltStop">■ Stop</button>
+</div>
+
 <dialog id="learnDlg"><form method="dialog" class="dlg">
   <h2>Tryb nauki</h2>
   <p>Zagraj na skrzypcach, a Smyczek posłucha przez mikrofon i oceni każdą nutę: czy to właściwy dźwięk, jak czysto i czy w rytmie. Dźwięk jest analizowany tylko na tym urządzeniu — nic nie jest wysyłane.</p>
@@ -209,7 +219,7 @@
   </label>
   <label class="chk"><input type="checkbox" id="lnMetro"> Metronom w trakcie gry <small>(najlepiej w słuchawkach)</small></label>
   <label class="chk" id="lnAccRow"><input type="checkbox" id="lnAcc"> Akompaniament — pozostałe pięciolinie <small>(w słuchawkach)</small></label>
-  <p class="tip">Nastrój najpierw skrzypce (Narzędzia → Stroik). Po jednym takcie odliczania zacznij grać — kursor pokazuje, gdzie jesteś. Nuty zmienią kolor: <b class="c-good">dobrze</b>, <b class="c-ok">prawie</b>, <b class="c-bad">źle</b>, <b class="c-miss">pominięta</b>. Strzałka nad nutą pokazuje, czy grasz za wysoko (↑) czy za nisko (↓).</p>
+  <p class="tip">Nastrój najpierw skrzypce (Narzędzia → Stroik). Po jednym takcie odliczania zacznij grać — kursor pokazuje, gdzie jesteś. Nuty zmienią kolor: <b class="c-good">dobrze</b>, <b class="c-ok">prawie</b>, <b class="c-bad">źle</b>, <b class="c-miss">pominięta</b>, a bieżąca nuta jest podświetlona na niebiesko. Na dole ekranu stroik pokazuje, jaki dźwięk teraz grasz. Strzałka nad nutą pokazuje, czy grasz za wysoko (↑) czy za nisko (↓).</p>
   <div class="acts"><button class="btn" value="cancel">Anuluj</button><button class="btn primary" id="lnGo" value="go">Start</button></div>
 </form></dialog>
 
@@ -218,6 +228,7 @@
   <div class="lr-bars" id="lrBars"></div>
   <p id="lrCounts"></p>
   <div id="lrWeak"></div>
+  <p class="lr-diag">Ocena nie zgadza się z tym, co słyszysz? <button type="button" class="linkbtn" id="lrDiag">Zapisz dane pomiaru</button> (same wysokości i głośności dźwięku, bez nagrania) i prześlij je — pomogą dostroić ocenianie.</p>
   <div class="acts"><button class="btn" value="close">Zamknij</button><button class="btn primary" id="lrAgain" value="again">Zagraj jeszcze raz</button></div>
 </form></dialog>
 

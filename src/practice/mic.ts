@@ -6,6 +6,8 @@ const WIN = 1024;
 
 export interface Listener {
   frames: Frame[];
+  /** ostatni pomiar (także przed startem – do stroika) */
+  last: Frame | null;
   /** szacowane stałe opóźnienie (głośnik + mikrofon), s */
   latency: number;
   /** od tej chwili (czas AudioContext) liczone są czasy pomiarów */
@@ -22,7 +24,7 @@ export async function listen(): Promise<Listener> {
   const latency = (a.outputLatency || 0) + (a.baseLatency || 0) + (typeof input === 'number' ? input : 0.012);
   let t0 = Infinity, noise: number[] = [];
   const L: Listener = {
-    frames: [], latency,
+    frames: [], last: null, latency,
     begin(t) { t0 = t; },
     close() { clearInterval(timer); src.disconnect(); stream.getTracks().forEach(t => t.stop()); },
   };
@@ -30,9 +32,11 @@ export async function listen(): Promise<Listener> {
     an.getFloatTimeDomainData(buf);
     const t = a.currentTime - half;
     // przed startem: poziom szumu tła (najcichsze pomiary)
-    if (t < t0 - 0.05) { noise.push(rmsOf(buf)); if (noise.length > 40) noise.shift(); return; }
+    if (t < t0 - 0.05) { noise.push(rmsOf(buf)); if (noise.length > 40) noise.shift(); }
     const floor = noise.length ? Math.min(0.02, [...noise].sort((x, y) => x - y)[noise.length >> 2]) : 0.004;
-    L.frames.push(measure(buf, a.sampleRate, t - t0, floor));
+    const f = measure(buf, a.sampleRate, t - t0, floor);
+    L.last = f;
+    if (t >= t0 - 0.05) L.frames.push(f);
   }, 15);
   return L;
 }

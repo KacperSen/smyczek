@@ -1,7 +1,7 @@
 :root{
   --bg:#ece6dc; --paper:#fffdf8; --ink:#1f1b17; --muted:#7a7066; --line:#2a2520;
   --accent:#b4532a; --accent-soft:#b4532a1f; --play:#2d6a74; --bar:#faf7f1; --border:#d9d0c3;
-  --danger:#c0392b; --ok:#2e7d4f; --warn:#c58a00;
+  --danger:#c0392b; --ok:#2e7d4f; --warn:#c58a00; --miss:#8a5cc7; --cur:#1769c2;
 }
 *{box-sizing:border-box}
 html,body{margin:0}
@@ -144,10 +144,10 @@ dialog::backdrop{background:#1f1b1766}
 #score .nt.ev-good{color:var(--ok)}
 #score .nt.ev-ok{color:var(--warn)}
 #score .nt.ev-bad{color:var(--danger)}
-#score .nt.ev-miss{color:#a59c92}
+#score .nt.ev-miss{color:var(--miss)}
 #score .evl{font:700 11px Inter,sans-serif;text-anchor:middle;pointer-events:none}
-#score .evl.ev-good{fill:var(--ok)} #score .evl.ev-ok{fill:var(--warn)} #score .evl.ev-bad{fill:var(--danger)} #score .evl.ev-miss{fill:#a59c92}
-.c-good{color:var(--ok)} .c-ok{color:var(--warn)} .c-bad{color:var(--danger)} .c-miss{color:#a59c92}
+#score .evl.ev-good{fill:var(--ok)} #score .evl.ev-ok{fill:var(--warn)} #score .evl.ev-bad{fill:var(--danger)} #score .evl.ev-miss{fill:var(--miss)}
+.c-good{color:var(--ok)} .c-ok{color:var(--warn)} .c-bad{color:var(--danger)} .c-miss{color:var(--miss)}
 body.learning #learnBtn{background:var(--danger);border-color:var(--danger);color:#fff}
 .dlg label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px}
 .dlg label.chk small{color:var(--muted)}
@@ -163,3 +163,25 @@ body.learning #learnBtn{background:var(--danger);border-color:var(--danger);colo
 #lrWeak{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #lrWeak .lab{flex-basis:100%;padding:0;font-size:13px}
 @media print{ #score .evl{display:none} #score .nt[class*=ev-]{color:inherit} }
+/* bieżąca nuta (odtwarzanie i tryb nauki) */
+#score .nt.playing{color:var(--cur)}
+#score .nt.playing .hit{fill:#1769c21f;stroke:#1769c266;stroke-width:1.5}
+/* stroik w trybie nauki */
+.ln-tuner{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:16px;
+  background:var(--paper);border:1px solid var(--border);border-radius:14px;box-shadow:0 8px 28px #0002;padding:10px 14px;width:min(620px,calc(100vw - 20px))}
+.ln-tuner[hidden]{display:none}
+.lt-col{display:flex;flex-direction:column;align-items:center;min-width:64px}
+.lt-col b{font:600 24px Fraunces,serif;line-height:1.1}
+.lt-col small{font-size:12px;font-weight:600;min-height:15px}
+.lt-col .lab{padding:0;font-size:11px}
+.lt-mid{flex:1;display:flex;flex-direction:column;gap:3px}
+.lt-meter{position:relative;height:18px;border-radius:9px;background:linear-gradient(90deg,#c0392b33,#c58a0033 30%,#2e7d4f44 42%,#2e7d4f44 58%,#c58a0033 70%,#c0392b33)}
+.lt-zone{position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--ok);transform:translateX(-1px)}
+.lt-needle{position:absolute;top:-4px;width:6px;height:26px;border-radius:3px;background:var(--ink);transform:translateX(-3px);left:50%;transition:left .08s linear,background .15s;opacity:.25}
+.lt-needle.on{opacity:1}
+.lt-scale{display:flex;justify-content:space-between;font-size:10px;color:var(--muted)}
+#ltPlayed.good{color:var(--ok)} #ltPlayed.ok{color:var(--warn)} #ltPlayed.bad{color:var(--danger)}
+body.learning main{padding-bottom:110px}
+.lr-diag{font-size:12px}
+.linkbtn{border:0;background:none;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer;font:inherit}
+@media (max-width:560px){ .ln-tuner{gap:8px;padding:8px 10px} .lt-col{min-width:48px} .lt-col b{font-size:20px} #ltStop{padding:0 8px} }

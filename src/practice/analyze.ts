@@ -28,6 +28,8 @@ export const LIMITS = {
   okCents: 35,
   /** rytm dobry: do tylu sekund (albo 12% nuty) */
   goodOnset: 0.09,
+  /** od tylu sekund (albo 35% nuty) spóźnienie zmienia kolor nuty na „prawie” */
+  lateOnset: 0.22,
   /** minimalna część nuty z właściwym dźwiękiem */
   minHeld: 0.55,
 };
@@ -54,7 +56,11 @@ export function yin(buf: Float32Array, sr: number, threshold = 0.15): number {
   for (let k = minTau; k <= maxTau; k++) {
     if (d[k] < threshold) { while (k + 1 <= maxTau && d[k + 1] < d[k]) k++; tau = k; break; }
   }
-  if (tau < 0) return -1;
+  if (tau < 0) {
+    // brak wyraźnego minimum poniżej progu (szum smyczka) – bierzemy najgłębsze, jeśli wystarczająco wyraźne
+    let m = Infinity; for (let k = minTau; k <= maxTau; k++) if (d[k] < m) { m = d[k]; tau = k; }
+    if (m > 0.35) return -1;
+  }
   const a = raw[tau - 1], b = raw[tau], c = tau + 1 <= maxTau ? raw[tau + 1] : b;
   const den = a + c - 2 * b;
   const t = den > 0 ? tau + (a - c) / (2 * den) : tau;
@@ -72,7 +78,7 @@ export function measure(buf: Float32Array, sr: number, t: number, noise = 0.004)
   return { t, midi: f > 0 ? hzToMidi(f) : null, rms };
 }
 
-// ---------- ocena jednej nuty ----------
+// ---------- odcinki dźwięku ----------
 const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y); const n = s.length; return n ? (n % 2 ? s[n >> 1] : (s[n / 2 - 1] + s[n / 2]) / 2) : NaN; };
 
 /** Odchylenie od celu w półtonach; błąd oktawy algorytmu (±12) traktujemy jak ten sam dźwięk. */
@@ -82,76 +88,119 @@ function diff(m: number, target: number) {
   return d;
 }
 
+/** Ciągły fragment jednego dźwięku: od a do b (s), wysokość (mediana), pomiary. */
+export interface Segment { a: number; b: number; midi: number; frames: Frame[] }
+
 /**
- * Szuka momentu rozpoczęcia nuty w pobliżu oczekiwanego czasu:
- * pojawienie się właściwego dźwięku po ciszy / innym dźwięku albo wyraźny wzrost głośności (zmiana smyczka).
+ * Dzieli nagranie na odcinki jednego dźwięku. Nowy odcinek zaczyna się po ciszy, po zmianie wysokości
+ * (potwierdzonej dwoma pomiarami – pojedyncze „przeskoki” algorytmu są pomijane) albo po zmianie smyczka
+ * (krótki spadek i ponowny wzrost głośności).
  */
-function findOnset(fr: Frame[], e: Expected, prevMidi: number | null): number | null {
-  const tol = Math.min(0.3, Math.max(0.12, e.len * 0.5));
-  const near = (f: Frame) => f.midi !== null && Math.abs(diff(f.midi, e.midi)) < 0.5;
-  let best: number | null = null;
-  for (let k = 1; k < fr.length; k++) {
-    const f = fr[k], p = fr[k - 1];
-    if (f.t < e.t - tol) continue;
-    if (f.t > e.t + tol) break;
-    if (!near(f)) continue;
-    // musi trwać: dwa kolejne pomiary z tym dźwiękiem
-    if (k + 1 < fr.length && !near(fr[k + 1])) continue;
-    const sameAsPrev = prevMidi !== null && Math.abs(prevMidi - e.midi) < 0.5;
-    const louder = f.rms > p.rms * 1.6 && (k < 2 || f.rms > fr[k - 2].rms * 1.4);
-    if (!near(p) || (sameAsPrev && louder)) {
-      if (best === null || Math.abs(f.t - e.t) < Math.abs(best - e.t)) best = f.t;
+export function segments(fr: Frame[]): Segment[] {
+  const out: Segment[] = [];
+  let cur: Frame[] = [], ref = 0, gap = 0, dip = Infinity, peak = 0;
+  const close = () => {
+    if (cur.length >= 2) {
+      const ms = cur.map(f => ref + diff(f.midi!, ref));
+      out.push({ a: cur[0].t, b: cur[cur.length - 1].t, midi: median(ms), frames: cur });
     }
+    cur = []; dip = Infinity; peak = 0;
+  };
+  for (let k = 0; k < fr.length; k++) {
+    const f = fr[k];
+    if (f.midi === null) { if (++gap >= 2) close(); continue; }
+    gap = 0;
+    if (cur.length) {
+      const d = Math.abs(diff(f.midi, ref));
+      if (d >= 0.6) {
+        const n = fr[k + 1];
+        // pojedynczy przeskok – pomijamy; dwa zgodne pomiary – nowy dźwięk
+        if (!n || n.midi === null || Math.abs(diff(n.midi, f.midi)) >= 0.6) continue;
+        close();
+      } else if (dip < peak * 0.68 && f.rms > dip * 1.4 && cur.length >= 3) {
+        close();   // zmiana smyczka na tym samym dźwięku
+      }
+    }
+    if (!cur.length) ref = f.midi;
+    cur.push(f);
+    if (cur.length <= 6) ref = median(cur.map(x => x.midi!).map(m => ref + diff(m, ref)));
+    peak = Math.max(peak * 0.97, f.rms);
+    dip = f.rms > peak * 0.8 ? Infinity : Math.min(dip, f.rms);
   }
-  return best;
+  close();
+  return out;
+}
+
+/** Ocena kolejnych nut. `shift` – znane opóźnienie (mikrofon + głośnik) odejmowane od czasów pomiarów. */
+function judgeAll(exp: Expected[], frames: Frame[], shift: number): NoteResult[] {
+  const fr = shift ? frames.map(f => ({ ...f, t: f.t - shift })) : frames;
+  const segs = segments(fr);
+  let from = 0;
+  return exp.map(e => {
+    const res: NoteResult = { i: e.i, measure: e.measure, grade: 'miss', cents: null, played: null, onset: null, held: 0, tips: [] };
+    const early = Math.min(0.3, Math.max(0.15, e.len * 0.5)), late = Math.min(0.5, Math.max(0.3, e.len * 0.75));
+    const match = (s: Segment) => Math.abs(diff(s.midi, e.midi)) < 0.5;
+    let best = -1, bestCost = Infinity;
+    for (let k = from; k < segs.length; k++) {
+      const s = segs[k];
+      if (s.a > e.t + late) break;
+      if (!match(s)) continue;
+      // nowe wejście w oknie tolerancji albo dźwięk ciągnący się z poprzedniej nuty (legato, łuk)
+      const fresh = s.a >= e.t - early;
+      const covers = !fresh && s.b >= e.t + Math.min(0.15, e.len * 0.4);
+      if (!fresh && !covers) continue;
+      const cost = fresh ? Math.abs(s.a - e.t) : 0.35;
+      if (cost < bestCost) { bestCost = cost; best = k; }
+    }
+    const end = e.t + e.len;
+    if (best < 0) {
+      const core = fr.filter(f => f.t >= e.t + Math.min(0.06, e.len * 0.2) && f.t <= end);
+      const voiced = core.filter(f => f.midi !== null);
+      if (core.length && voiced.length / core.length >= 0.4) {
+        res.grade = 'bad';
+        res.played = Math.round(median(voiced.map(f => f.midi!)));
+        res.tips.push('inny dźwięk');
+      } else res.tips.push('nie słychać tej nuty');
+      return res;
+    }
+    const s = segs[best];
+    from = best;
+    const fresh = s.a >= e.t - early;
+    if (fresh) res.onset = s.a - e.t;
+    const start = fresh ? s.a : e.t;
+    // jaka część nuty brzmiała właściwym dźwiękiem (także gdy odcinek przerwała np. zmiana smyczka)
+    const span = fr.filter(f => f.t >= start + 0.03 && f.t <= start + e.len - 0.03);
+    res.held = span.length ? span.filter(f => f.midi !== null && Math.abs(diff(f.midi, e.midi)) < 0.5).length / span.length : 1;
+    // intonacja: bez początku (atak smyczka) i końca odcinka
+    const inner = s.frames.filter(f => f.t >= start + 0.04 && f.t <= Math.min(s.b - 0.02, start + e.len));
+    const use = inner.length >= 2 ? inner : s.frames;
+    const c = Math.round(median(use.map(f => diff(f.midi!, e.midi))) * 100);
+    res.cents = c;
+    const ac = Math.abs(c);
+    let g: Grade = ac <= LIMITS.cleanCents ? 'good' : ac <= LIMITS.okCents ? 'ok' : 'bad';
+    if (ac > LIMITS.cleanCents) res.tips.push(c > 0 ? `za wysoko o ${ac} ct` : `za nisko o ${ac} ct`);
+    // kolor nuty mówi przede wszystkim o dźwięku; drobne przesunięcia w czasie trafiają do oceny rytmu i podpowiedzi
+    if (res.onset !== null && Math.abs(res.onset) > Math.max(LIMITS.goodOnset, e.len * 0.12)) {
+      res.tips.push(res.onset > 0 ? 'za późno' : 'za wcześnie');
+      if (g === 'good' && Math.abs(res.onset) > Math.max(LIMITS.lateOnset, e.len * 0.35)) g = 'ok';
+    }
+    if (res.held < LIMITS.minHeld) { res.tips.push('za krótko'); if (g === 'good') g = 'ok'; }
+    res.grade = g;
+    return res;
+  });
 }
 
 /**
- * Ocena nuty na podstawie pomiarów. `shift` – znane opóźnienie (mikrofon + głośnik) odejmowane od czasów pomiarów.
+ * Ocena całego przebiegu (albo jego początku – w trakcie gry). Automatycznie wyrównuje stałe opóźnienie
+ * sprzętu (maks. ±80 ms), żeby nie karać za nie rytmu.
  */
-export function judge(e: Expected, frames: Frame[], prevMidi: number | null = null, shift = 0): NoteResult {
-  const fr = shift ? frames.map(f => ({ ...f, t: f.t - shift })) : frames;
-  const onsetT = findOnset(fr, e, prevMidi);
-  const dev = onsetT === null ? null : onsetT - e.t;
-  // okno oceny wysokości: środek nuty (bez początku i końca), przesunięte, jeśli uczeń wszedł wcześniej/później
-  const start = (dev !== null && Math.abs(dev) < e.len * 0.6 ? onsetT! : e.t);
-  const guard = Math.min(0.07, e.len * 0.2);
-  const a = start + guard, b = start + e.len - guard * 0.7;
-  const win = fr.filter(f => f.t >= a && f.t <= b);
-  const res: NoteResult = { i: e.i, measure: e.measure, grade: 'miss', cents: null, played: null, onset: dev, held: 0, tips: [] };
-  if (!win.length) return res;
-  const voiced = win.filter(f => f.midi !== null);
-  const hit = voiced.filter(f => Math.abs(diff(f.midi!, e.midi)) < 0.5);
-  res.held = hit.length / win.length;
-  if (voiced.length / win.length < 0.3) { res.tips.push('nie słychać tej nuty'); return res; }
-  if (hit.length < Math.max(1, voiced.length * 0.5)) {
-    res.grade = 'bad';
-    res.played = Math.round(median(voiced.map(f => f.midi!)));
-    res.tips.push('inny dźwięk');
-    return res;
-  }
-  const c = Math.round(median(hit.map(f => diff(f.midi!, e.midi))) * 100);
-  res.cents = c;
-  const ac = Math.abs(c);
-  let g: Grade = ac <= LIMITS.cleanCents ? 'good' : ac <= LIMITS.okCents ? 'ok' : 'bad';
-  if (ac > LIMITS.cleanCents) res.tips.push(c > 0 ? `za wysoko o ${ac} ct` : `za nisko o ${ac} ct`);
-  if (dev !== null) {
-    const ad = Math.abs(dev), good = Math.max(LIMITS.goodOnset, e.len * 0.12);
-    if (ad > good) { res.tips.push(dev > 0 ? 'za późno' : 'za wcześnie'); if (g === 'good') g = 'ok'; }
-  }
-  if (res.held < LIMITS.minHeld) { res.tips.push('za krótko'); if (g === 'good') g = 'ok'; }
-  res.grade = g;
-  return res;
-}
-
-/** Ocena całego przebiegu. Automatycznie wyrównuje stałe opóźnienie sprzętu (maks. ±80 ms), żeby nie karać za nie rytmu. */
 export function evaluate(exp: Expected[], frames: Frame[], shift = 0): NoteResult[] {
-  const first = exp.map((e, k) => judge(e, frames, k ? exp[k - 1].midi : null, shift));
+  const first = judgeAll(exp, frames, shift);
   const devs = first.map(r => r.onset).filter((d): d is number => d !== null);
   const lag = devs.length >= 4 ? median(devs) : 0;
   const extra = Math.max(-0.08, Math.min(0.08, lag));
   if (Math.abs(extra) < 0.01) return first;
-  return exp.map((e, k) => judge(e, frames, k ? exp[k - 1].midi : null, shift + extra));
+  return judgeAll(exp, frames, shift + extra);
 }
 
 export interface Summary {
@@ -159,6 +208,8 @@ export interface Summary {
   /** 0–100 */
   score: number; notes: number; intonation: number; rhythm: number;
   counts: Record<Grade, number>;
+  /** średnie spóźnienie (+) / przyspieszenie (−) wejść, s */
+  lag: number;
   /** najsłabsze takty (indeksy), posortowane wg kolejności w utworze */
   weak: number[];
 }
@@ -183,7 +234,8 @@ export function summarize(res: NoteResult[]): Summary {
   const weak = [...pen.entries()].filter(([, o]) => o.p / o.n >= 0.3 && o.p >= 1)
     .sort((x, y) => y[1].p / y[1].n - x[1].p / x[1].n).slice(0, 4).map(([m]) => m).sort((x, y) => x - y);
   const pct = (x: number) => Math.round(x * 100);
-  return { total: res.length, score: pct(score), notes: pct(notes), intonation: pct(inton), rhythm: pct(rhythm), counts, weak };
+  const lag = timed.length ? median(timed.map(r => r.onset!)) : 0;
+  return { total: res.length, score: pct(score), notes: pct(notes), intonation: pct(inton), rhythm: pct(rhythm), counts, weak, lag };
 }
 
 /** Łączy sąsiednie takty w zakresy, np. [3,4,7] → [[3,4],[7,7]]. */
