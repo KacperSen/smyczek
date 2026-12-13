@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { evaluate, measure, ranges, summarize, yin, type Expected, type Frame } from '../src/practice/analyze';
 
@@ -136,5 +138,35 @@ describe('ocena gry', () => {
   });
   it('takty do poćwiczenia łączą się w zakresy', () => {
     expect(ranges([1, 2, 5])).toEqual([[1, 2], [5, 5]]);
+  });
+});
+
+describe('prawdziwe skrzypce: „Wlazł kotek” (zapis z mikrofonu)', () => {
+  const d = JSON.parse(readFileSync(resolve(import.meta.dirname, 'fixtures/pomiar-wlazl-kotek.json'), 'utf8'));
+  const fr: Frame[] = d.frames.map(([t, midi, rms]: [number, number | null, number]) => ({ t, midi, rms }));
+  const r = evaluate(d.expected, fr, d.latency);
+  it('puste struny D i A: dobrze, czysto (±5 ct)', () => {
+    for (const i of [6, 8, 9, 10, 16, 19]) { expect(r[i].grade).toBe('good'); expect(Math.abs(r[i].cents!)).toBeLessThanOrEqual(5); }
+  });
+  it('E zagrane jako F (palec o pół tonu za wysoko) – zły dźwięk F', () => {
+    for (const i of [4, 5, 14, 15]) { expect(r[i].grade).toBe('bad'); expect(r[i].played).toBe(65); }
+  });
+  it('mocno za wysokie Fis/G: strzałka w górę z centami, nie nazwa sąsiedniego dźwięku ani zła oktawa', () => {
+    for (const i of [11, 12, 13, 17]) {
+      expect(r[i].played).toBeNull();
+      expect(r[i].cents!).toBeGreaterThan(45);
+      expect(r[i].tips[0]).toMatch(/za wysoko/);
+    }
+  });
+  it('lekko za wysokie: „prawie” z liczbą centów', () => {
+    expect(r[2].grade).toBe('ok'); expect(r[2].cents).toBe(18);
+    expect(r[7].grade).toBe('ok'); expect(r[7].cents).toBe(31);
+  });
+  it('powtórzone A (ze zmianą smyczka) – osobne wejście', () => {
+    expect(r[9].onset).not.toBeNull();
+    expect(Math.abs(r[9].onset!)).toBeLessThan(0.1);
+  });
+  it('podsumowanie: słabe takty 2, 5, 6, 7', () => {
+    expect(summarize(r).weak).toEqual([1, 4, 5, 6]);
   });
 });

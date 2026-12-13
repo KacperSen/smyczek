@@ -81,12 +81,10 @@ export function measure(buf: Float32Array, sr: number, t: number, noise = 0.004)
 // ---------- odcinki dźwięku ----------
 const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y); const n = s.length; return n ? (n % 2 ? s[n >> 1] : (s[n / 2 - 1] + s[n / 2]) / 2) : NaN; };
 
-/** Odchylenie od celu w półtonach; błąd oktawy algorytmu (±12) traktujemy jak ten sam dźwięk. */
-function diff(m: number, target: number) {
-  let d = m - target;
-  if (Math.abs(d - 12) < 0.6) d -= 12; else if (Math.abs(d + 12) < 0.6) d += 12;
-  return d;
-}
+/** Odległość w półtonach do najbliższej oktawy celu (−6…6) – zakładamy, że skrzypek nie gra o oktawę obok. */
+const octDiff = (m: number, target: number) => { const d = m - target; return d - 12 * Math.round(d / 12); };
+/** Odchylenie od celu w półtonach; błędy oktawy algorytmu traktujemy jak ten sam dźwięk. */
+const diff = octDiff;
 
 /** Ciągły fragment jednego dźwięku: od a do b (s), wysokość (mediana), pomiary. */
 export interface Segment { a: number; b: number; midi: number; frames: Frame[] }
@@ -139,7 +137,8 @@ function judgeAll(exp: Expected[], frames: Frame[], shift: number): NoteResult[]
   return exp.map(e => {
     const res: NoteResult = { i: e.i, measure: e.measure, grade: 'miss', cents: null, played: null, onset: null, held: 0, tips: [] };
     const early = Math.min(0.3, Math.max(0.15, e.len * 0.5)), late = Math.min(0.5, Math.max(0.3, e.len * 0.75));
-    const match = (s: Segment) => Math.abs(diff(s.midi, e.midi)) < 0.5;
+    // właściwy dźwięk, trwający dość długo (krótki poślizg palca to jeszcze nie nuta)
+    const match = (s: Segment) => Math.abs(diff(s.midi, e.midi)) < 0.5 && s.b - s.a >= Math.min(0.12, e.len * 0.3);
     let best = -1, bestCost = Infinity;
     for (let k = from; k < segs.length; k++) {
       const s = segs[k];
@@ -154,11 +153,28 @@ function judgeAll(exp: Expected[], frames: Frame[], shift: number): NoteResult[]
     }
     const end = e.t + e.len;
     if (best < 0) {
+      // nie ma właściwego dźwięku – czego próbowano? (odcinki w oknie nuty, oktawa sprowadzona do oczekiwanej)
+      const tries = segs.slice(from).filter(s => s.a <= e.t + late && s.b >= e.t + Math.min(0.1, e.len * 0.3) && s.a >= e.t - early - 0.2 && s.b - s.a >= Math.min(0.12, e.len * 0.3));
+      const pick = tries.sort((x, y) => Math.abs(octDiff(x.midi, e.midi)) - Math.abs(octDiff(y.midi, e.midi)))[0];
+      if (pick) {
+        const d = octDiff(pick.midi, e.midi);
+        res.grade = 'bad';
+        if (pick.a >= e.t - early) res.onset = pick.a - e.t;
+        if (Math.abs(d) < 0.75) {
+          // bardzo nieczysto, ale to wciąż próba tej nuty – strzałka powie, w którą stronę poprawić palec
+          res.cents = Math.round(d * 100);
+          res.tips.push(`${d > 0 ? 'za wysoko' : 'za nisko'} o ${Math.abs(res.cents)} ct — prawie sąsiedni dźwięk`);
+        } else {
+          res.played = e.midi + Math.round(d);
+          res.tips.push('inny dźwięk');
+        }
+        return res;
+      }
       const core = fr.filter(f => f.t >= e.t + Math.min(0.06, e.len * 0.2) && f.t <= end);
       const voiced = core.filter(f => f.midi !== null);
       if (core.length && voiced.length / core.length >= 0.4) {
         res.grade = 'bad';
-        res.played = Math.round(median(voiced.map(f => f.midi!)));
+        res.played = e.midi + Math.round(median(voiced.map(f => octDiff(f.midi!, e.midi))));
         res.tips.push('inny dźwięk');
       } else res.tips.push('nie słychać tej nuty');
       return res;
@@ -218,7 +234,8 @@ export function summarize(res: NoteResult[]): Summary {
   const counts: Record<Grade, number> = { good: 0, ok: 0, bad: 0, miss: 0 };
   res.forEach(r => counts[r.grade]++);
   const N = res.length || 1;
-  const right = res.filter(r => r.cents !== null);
+  // trafiony dźwięk = do 50 centów od celu (bardziej fałszywe próby liczą się jako błąd)
+  const right = res.filter(r => r.cents !== null && Math.abs(r.cents) < 50);
   const notes = right.length / N;
   const inton = right.length ? right.reduce((s, r) => s + Math.max(0, 1 - Math.max(0, Math.abs(r.cents!) - 5) / 45), 0) / right.length : 0;
   const timed = res.filter(r => r.onset !== null);

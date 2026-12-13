@@ -624,7 +624,9 @@ function tunerTick() {
   const usePrev = Math.abs(dist(learning.target)) >= 0.5 && Math.abs(dist(learning.prev)) < 0.5 && performance.now() - learning.since < 400;
   const T = usePrev ? learning.prev : learning.target, d = dist(T);
   const onTarget = Math.abs(d) < 0.5;
-  const ref = onTarget ? T! : Math.round(m), c = Math.round((onTarget ? d : m - ref) * 100);
+  // poza celem: nazwa dźwięku w oktawie celu (algorytm czasem myli oktawy, skrzypek – praktycznie nigdy)
+  const mm = T === null ? m : m - 12 * Math.round((m - T) / 12);
+  const ref = onTarget ? T! : Math.round(mm), c = Math.round((onTarget ? d : mm - ref) * 100);
   played.textContent = midiName(ref);
   needle.classList.add('on');
   needle.style.left = `${50 + clamp(c, -50, 50)}%`;
