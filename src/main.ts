@@ -16,6 +16,7 @@ import { renderScore, type RenderResult } from './render/score';
 import { setupTools } from './tools/tuner';
 import { LIMITS, evaluate, ranges, summarize, type Expected, type NoteResult } from './practice/analyze';
 import { listen, type Listener } from './practice/mic';
+import { Follower, summarizeWait, type WaitNote } from './practice/wait';
 
 const STORE = 'smyczek-v1';
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
@@ -440,7 +441,11 @@ document.addEventListener('keydown', e => {
   if ((e.target as Element).closest?.('input, select, textarea, dialog')) return;
   const k = e.key, mod = e.metaKey || e.ctrlKey;
   // w trybie nauki klawiatura tylko zatrzymuje
-  if (learning) { if (k === ' ' || k === 'Escape') { e.preventDefault(); learnStop(); } return; }
+  if (learning) {
+    if (k === ' ' || k === 'Escape') { e.preventDefault(); learnStop(); }
+    else if (k === 'ArrowRight' && learning.wait) { e.preventDefault(); waitSkip(); }
+    return;
+  }
   if (mod) {
     const lk = k.toLowerCase();
     if (lk === 'z') { e.preventDefault(); undo(); }
@@ -565,9 +570,10 @@ function stop() {
 }
 
 // ---------- tryb nauki ----------
-let learning: { L: Listener; timers: number[]; out: GainNode; target: number | null; prev: number | null; since: number; recent: number[] } | null = null;
+let learning: { L: Listener; timers: number[]; out: GainNode; target: number | null; prev: number | null; since: number; recent: number[]; wait?: { F: Follower; seen: number; mute: number; t0: number } } | null = null;
 let lastData: object | null = null;
-let lastLearn: { measures: number[]; speed: number; metro: boolean; acc: boolean } | null = null;
+type LearnCfg = { mode: 'tempo' | 'wait'; measures: number[]; speed: number; metro: boolean; acc: boolean };
+let lastLearn: LearnCfg | null = null;
 const marks = new Map<number, NoteResult>();
 let marksPart = 0;
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -652,16 +658,21 @@ function openLearnDialog() {
   $('#lnWhat').innerHTML = `Zagrasz: <b>${label}</b>.${who}${isMulti() || selExplicit ? '' : ' <small>(Zaznacz nuty, by ćwiczyć tylko fragment.)</small>'}`;
   $<HTMLSelectElement>('#lnSpeed').value = String(opts.speed);
   $('#lnAccRow').style.display = score.parts.length > 1 ? '' : 'none';
+  if (lastLearn) $<HTMLInputElement>(`input[name=lnMode][value=${lastLearn.mode}]`).checked = true;
+  syncLearnMode();
   $<HTMLDialogElement>('#learnDlg').returnValue = '';
   $<HTMLDialogElement>('#learnDlg').showModal();
 }
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
-async function learnStart(cfg: { measures: number[]; speed: number; metro: boolean; acc: boolean }) {
+async function openMic(): Promise<Listener | null> {
+  try { return await listen(); }
+  catch { setFlash('Brak dostępu do mikrofonu. Zezwól na mikrofon w przeglądarce (ikona przy adresie strony) i spróbuj ponownie.', 9000); return null; }
+}
+async function learnStart(cfg: LearnCfg) {
   stop();
-  let L: Listener;
-  try { L = await listen(); }
-  catch { setFlash('Brak dostępu do mikrofonu. Zezwól na mikrofon w przeglądarce (ikona przy adresie strony) i spróbuj ponownie.', 9000); return; }
+  if (cfg.mode === 'wait') return waitStart(cfg);
+  const L = await openMic(); if (!L) return;
   lastLearn = cfg; marks.clear(); marksPart = ap; render();
   const P = plan(cfg.measures), attr = attrs(), info = analysis().info;
   const a = audio(), out = output(0.5), spt = 60 / (score.tempo * cfg.speed) / 8;
@@ -707,7 +718,7 @@ function learnStop(finished = false) {
   if (!learning) return;
   learning.timers.forEach(t => { clearTimeout(t); clearInterval(t); });
   learning.L.close();
-  $('#lnTuner').hidden = true;
+  $('#lnTuner').hidden = true; $('#ltWait').hidden = true;
   const o = learning.out; learning = null;
   try { o.gain.setTargetAtTime(0, audio().currentTime, 0.02); } catch { /* zamknięte */ }
   setTimeout(() => { try { o.disconnect(); } catch { /* j.w. */ } }, 200);
@@ -735,34 +746,109 @@ function learnFinish(exp: Expected[]) {
   showResult(summarize(res));
 }
 function showResult(S: ReturnType<typeof summarize>) {
-  $('#lrTitle').textContent = S.score >= 90 ? 'Świetnie!' : S.score >= 75 ? 'Dobrze!' : S.score >= 50 ? 'Nieźle — ćwicz dalej' : 'Początki bywają trudne';
-  $('#lrScore').textContent = `${S.score}%`;
-  const bar = (name: string, v: number, hint: string) => `<div class="lr-bar" title="${hint}"><span>${name}</span><span class="tr"><i style="width:${v}%;background:${v >= 80 ? 'var(--ok)' : v >= 55 ? 'var(--warn)' : 'var(--danger)'}"></i></span><b>${v}%</b></div>`;
-  $('#lrBars').innerHTML = bar('Trafione dźwięki', S.notes, 'Ile nut zagrano właściwym dźwiękiem')
-    + bar('Intonacja', S.intonation, 'Jak czysto (w centach) brzmiały trafione nuty')
-    + bar('Rytm', S.rhythm, 'Jak dokładnie nuty zaczynały się w czasie');
-  const c = S.counts;
   const ms = Math.round(Math.abs(S.lag) * 1000);
   const lagTip = S.lag > 0.1 ? `<br>Wchodzisz średnio ${ms} ms za późno — graj równo z odliczaniem, czytając nuty trochę do przodu, zamiast czekać na kursor.`
     : S.lag < -0.1 ? `<br>Wchodzisz średnio ${ms} ms za wcześnie — nie spiesz się.` : '';
-  $('#lrCounts').innerHTML = `<b class="c-good">${c.good} dobrze</b> · <b class="c-ok">${c.ok} prawie</b> · <b class="c-bad">${c.bad} źle</b> · <b class="c-miss">${c.miss} pominięte</b>${lagTip}`;
+  resultDialog(S.score, [['Trafione dźwięki', S.notes, 'Ile nut zagrano właściwym dźwiękiem'], ['Intonacja', S.intonation, 'Jak czysto (w centach) brzmiały trafione nuty'], ['Rytm', S.rhythm, 'Jak dokładnie nuty zaczynały się w czasie']],
+    S.counts, lagTip, S.weak, 'Do poćwiczenia (wolniej, 75% tempa):');
+}
+function resultDialog(score: number, bars: [string, number, string][], c: Record<'good' | 'ok' | 'bad' | 'miss', number>, extra: string, weak: number[], weakLabel: string) {
+  $('#lrTitle').textContent = score >= 90 ? 'Świetnie!' : score >= 75 ? 'Dobrze!' : score >= 50 ? 'Nieźle — ćwicz dalej' : 'Początki bywają trudne';
+  $('#lrScore').textContent = `${score}%`;
+  $('#lrBars').innerHTML = bars.map(([name, v, hint]) => `<div class="lr-bar" title="${hint}"><span>${name}</span><span class="tr"><i style="width:${v}%;background:${v >= 80 ? 'var(--ok)' : v >= 55 ? 'var(--warn)' : 'var(--danger)'}"></i></span><b>${v}%</b></div>`).join('');
+  $('#lrCounts').innerHTML = `<b class="c-good">${c.good} dobrze</b> · <b class="c-ok">${c.ok} prawie</b> · <b class="c-bad">${c.bad} źle</b> · <b class="c-miss">${c.miss} pominięte</b>${extra}`;
   const w = $('#lrWeak'); w.innerHTML = '';
-  if (S.weak.length) {
-    w.innerHTML = '<span class="lab">Do poćwiczenia (wolniej, 75% tempa):</span>';
-    for (const [a, b] of ranges(S.weak)) {
+  if (weak.length) {
+    w.innerHTML = `<span class="lab">${weakLabel}</span>`;
+    for (const [a, b] of ranges(weak)) {
       const btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'btn solid';
       btn.textContent = a === b ? `Takt ${a + 1}` : `Takty ${a + 1}–${b + 1}`;
       btn.onclick = () => {
         $<HTMLDialogElement>('#learnRes').close();
         const base = lastLearn!;
-        learnStart({ ...base, measures: span(a, b), speed: Math.min(base.speed, 0.75) });
+        learnStart({ ...base, measures: span(a, b), speed: base.mode === 'wait' ? base.speed : Math.min(base.speed, 0.75) });
       };
       w.appendChild(btn);
     }
   }
   $<HTMLDialogElement>('#learnRes').returnValue = '';
   $<HTMLDialogElement>('#learnRes').showModal();
+}
+
+// ---------- tryb „czekaj na mnie” ----------
+async function waitStart(cfg: LearnCfg) {
+  const L = await openMic(); if (!L) return;
+  lastLearn = cfg; marks.clear(); marksPart = ap; render();
+  const measures = [...new Set(cfg.measures)];
+  const P = plan(measures), info = analysis().info;
+  const list: WaitNote[] = P.parts[ap].ev.map(e => ({ i: e.i, midi: e.midi, measure: info[e.i].m }));
+  if (!list.length) { L.close(); setFlash('W wybranym fragmencie nie ma nut do zagrania.'); return; }
+  const F = new Follower(list), a = audio(), t0 = a.currentTime + 0.25;
+  L.begin(t0);
+  const out = output(0.5), timers: number[] = [];
+  learning = { L, timers, out, target: list[0].midi, prev: null, since: 0, recent: [], wait: { F, seen: 0, mute: 0, t0 } };
+  timers.push(window.setInterval(tunerTick, 50), window.setInterval(waitTick, 30));
+  $('#lnTuner').hidden = false; $('#ltWait').hidden = false;
+  document.body.classList.add('learning');
+  $('#learnBtn').textContent = '■ Stop';
+  flash = { msg: 'Czekaj na mnie: zagraj podświetloną nutę i przytrzymaj ją, aż zabrzmi czysto. (Pomiń: →, Stop: spacja)', until: Infinity }; updateStatus();
+  updateUI();
+  waitCursor();
+}
+function waitCursor() {
+  const w = learning?.wait; if (!w || !learning) return;
+  const cur = w.F.current;
+  svg.querySelectorAll('.nt.playing').forEach(el => el.classList.remove('playing'));
+  $('#ltProg').textContent = `${Math.min(w.F.k + 1, w.F.notes.length)} / ${w.F.notes.length}`;
+  if (!cur) return;
+  learning.prev = learning.target; learning.target = cur.midi; learning.since = performance.now();
+  const el = document.getElementById(`n${marksPart}-${cur.i}`);
+  el?.classList.add('playing');
+  followCursor(el);
+}
+function waitTick() {
+  const w = learning?.wait; if (!w || !learning) return;
+  if (w.F.done) return;
+  const fr = learning.L.frames;
+  for (; w.seen < fr.length; w.seen++) {
+    const f = fr[w.seen];
+    if (f.t < w.mute) continue;          // w trakcie nuty wzorcowej z głośnika
+    const r = w.F.push(f);
+    if (r) waitResult(r);
+    if (w.F.done) { const t = window.setTimeout(waitFinish, 350); learning.timers.push(t); return; }
+  }
+}
+function waitResult(r: NoteResult) {
+  marks.set(r.i, r); drawMark(r);
+  waitCursor();
+}
+function waitSkip() {
+  const w = learning?.wait; if (!w || !learning) return;
+  const r = w.F.skip();
+  if (r) waitResult(r);
+  if (w.F.done) waitFinish();
+}
+function waitHear() {
+  const w = learning?.wait; if (!w || !learning || !w.F.current) return;
+  const a = audio(), d = 1.1;
+  voice(w.F.current.midi, a.currentTime + 0.02, d, learning.out, 0.8);
+  w.mute = a.currentTime + 0.02 + d + 0.25 - w.t0;
+}
+function waitFinish() {
+  const w = learning?.wait; if (!w || !learning) return;
+  const L = learning.L, res = w.F.results;
+  const r3 = (x: number, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
+  lastData = {
+    app: 'Smyczek – dane pomiaru trybu nauki (czekaj na mnie)', date: new Date().toISOString(), title: score.title,
+    latency: r3(L.latency), userAgent: navigator.userAgent, notes: w.F.notes,
+    frames: L.frames.map(f => [r3(f.t), f.midi === null ? null : r3(f.midi, 2), r3(f.rms, 4)]), results: res,
+  };
+  learnStop(true);
+  render();
+  const S = summarizeWait(res);
+  resultDialog(S.score, [['Za pierwszym razem', S.firstTry, 'Ile nut trafiono bez żadnej pomyłki'], ['Intonacja', S.intonation, 'Jak czysto (w centach) brzmiały trafione nuty']],
+    S.counts, '', S.weak, 'Do poćwiczenia:');
 }
 
 // ---------- pliki ----------
@@ -879,14 +965,22 @@ on('#learnBtn', () => (learning ? learnStop() : openLearnDialog()));
 on('#learnMenuBtn', openLearnDialog);
 on('#learnClearBtn', clearMarks);
 on('#ltStop', () => learnStop());
+on('#ltSkip', waitSkip);
+on('#ltHear', waitHear);
+const learnMode = () => ($<HTMLInputElement>('input[name=lnMode]:checked')?.value === 'wait' ? 'wait' : 'tempo') as LearnCfg['mode'];
+const syncLearnMode = () => {
+  const w = learnMode() === 'wait';
+  $('#lnTempoOpts').hidden = w; $('#lnTempoTip').hidden = w; $('#lnWaitTip').hidden = !w;
+};
+document.querySelectorAll('input[name=lnMode]').forEach(r => r.addEventListener('change', syncLearnMode));
 on('#lrDiag', () => {
   if (!lastData) return;
   download(new Blob([JSON.stringify(lastData)], { type: 'application/json' }), `smyczek-pomiar-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`);
 });
 $('#learnDlg').addEventListener('close', () => {
   if ($<HTMLDialogElement>('#learnDlg').returnValue !== 'go') return;
-  const speed = +$<HTMLSelectElement>('#lnSpeed').value;
-  learnStart({ measures: chooseMeasures().measures, speed, metro: $<HTMLInputElement>('#lnMetro').checked, acc: score.parts.length > 1 && $<HTMLInputElement>('#lnAcc').checked });
+  const speed = +$<HTMLSelectElement>('#lnSpeed').value, mode = learnMode();
+  learnStart({ mode, measures: chooseMeasures().measures, speed, metro: $<HTMLInputElement>('#lnMetro').checked, acc: score.parts.length > 1 && $<HTMLInputElement>('#lnAcc').checked });
 });
 $('#learnRes').addEventListener('close', () => {
   if ($<HTMLDialogElement>('#learnRes').returnValue === 'again' && lastLearn) learnStart(lastLearn);

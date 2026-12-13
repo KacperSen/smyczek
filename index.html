@@ -154,7 +154,7 @@
     <div><span>Kopiuj / wytnij / wklej</span><span><kbd>⌘C</kbd> <kbd>⌘X</kbd> <kbd>⌘V</kbd></span></div>
     <div><span>Usuń / cofnij / graj</span><span><kbd>⌫</kbd> <kbd>⌘Z</kbd> <kbd>Spacja</kbd></span></div>
     <div><span>Następna / poprzednia pięciolinia</span><span><kbd>⌥</kbd>+<kbd>↓</kbd> <kbd>⌥</kbd>+<kbd>↑</kbd></span></div>
-    <p>Łuk, crescendo i diminuendo łączą zaznaczoną nutę z następną — albo obejmują cały zaznaczony zakres. Łuk między dwiema nutami tej samej wysokości to łuk wiązania. Repetycje i volty ustawiasz dla taktu, w którym jest zaznaczona nuta; odtwarzanie je uwzględnia. Zaznacz fragment i włącz „Pętla”, by ćwiczyć go w kółko — także wolniej. Duet albo kilka głosów dodasz w menu „Pięciolinie”; kliknij pięciolinię (albo jej nazwę), by w niej pisać. Pliki z MuseScore i innych programów otworzysz jako MusicXML (.musicxml, .xml, .mxl). <b>🎻 Nauka</b> — zagraj na skrzypcach, a Smyczek przez mikrofon oceni każdą nutę (dźwięk, czystość, rytm) i pokaże wynik oraz takty do poćwiczenia.</p>
+    <p>Łuk, crescendo i diminuendo łączą zaznaczoną nutę z następną — albo obejmują cały zaznaczony zakres. Łuk między dwiema nutami tej samej wysokości to łuk wiązania. Repetycje i volty ustawiasz dla taktu, w którym jest zaznaczona nuta; odtwarzanie je uwzględnia. Zaznacz fragment i włącz „Pętla”, by ćwiczyć go w kółko — także wolniej. Duet albo kilka głosów dodasz w menu „Pięciolinie”; kliknij pięciolinię (albo jej nazwę), by w niej pisać. Pliki z MuseScore i innych programów otworzysz jako MusicXML (.musicxml, .xml, .mxl). <b>🎻 Nauka</b> — zagraj na skrzypcach, a Smyczek przez mikrofon oceni każdą nutę (dźwięk, czystość, rytm) i pokaże wynik oraz takty do poćwiczenia. Tryb „Czekaj na mnie” ćwiczy same dźwięki: aplikacja czeka, aż trafisz nutę.</p>
   </section>
 </main>
 
@@ -207,19 +207,31 @@
     <div class="lt-scale"><span>za nisko</span><span>czysto</span><span>za wysoko</span></div>
   </div>
   <div class="lt-col"><span class="lab">Grasz</span><b id="ltPlayed">–</b><small id="ltCents"></small></div>
+  <div class="lt-wait" id="ltWait" hidden>
+    <span class="lt-prog" id="ltProg"></span>
+    <button type="button" class="btn" id="ltHear" title="Posłuchaj nuty wzorcowej">🔊</button>
+    <button type="button" class="btn" id="ltSkip" title="Pomiń tę nutę (→)">Pomiń</button>
+  </div>
   <button type="button" class="btn solid" id="ltStop">■ Stop</button>
 </div>
 
 <dialog id="learnDlg"><form method="dialog" class="dlg">
   <h2>Tryb nauki</h2>
-  <p>Zagraj na skrzypcach, a Smyczek posłucha przez mikrofon i oceni każdą nutę: czy to właściwy dźwięk, jak czysto i czy w rytmie. Dźwięk jest analizowany tylko na tym urządzeniu — nic nie jest wysyłane.</p>
+  <p>Zagraj na skrzypcach, a Smyczek posłucha przez mikrofon i oceni każdą nutę. Dźwięk jest analizowany tylko na tym urządzeniu — nic nie jest wysyłane.</p>
   <p class="ln-what" id="lnWhat"></p>
+  <div class="ln-modes">
+    <label class="mode"><input type="radio" name="lnMode" value="tempo" checked><span><b>Graj w tempie</b><small>z odliczaniem; ocena dźwięków i rytmu</small></span></label>
+    <label class="mode"><input type="radio" name="lnMode" value="wait"><span><b>Czekaj na mnie</b><small>tylko dźwięki: aplikacja stoi na nucie, aż ją trafisz — bez pośpiechu</small></span></label>
+  </div>
+  <div id="lnTempoOpts">
   <label>Tempo
     <select id="lnSpeed"><option value="1">100%</option><option value="0.9">90%</option><option value="0.75">75%</option><option value="0.6">60%</option><option value="0.5">50%</option></select>
   </label>
   <label class="chk"><input type="checkbox" id="lnMetro"> Metronom w trakcie gry <small>(najlepiej w słuchawkach)</small></label>
   <label class="chk" id="lnAccRow"><input type="checkbox" id="lnAcc"> Akompaniament — pozostałe pięciolinie <small>(w słuchawkach)</small></label>
-  <p class="tip">Nastrój najpierw skrzypce (Narzędzia → Stroik). Po jednym takcie odliczania zacznij grać — kursor pokazuje, gdzie jesteś. Nuty zmienią kolor: <b class="c-good">dobrze</b>, <b class="c-ok">prawie</b>, <b class="c-bad">źle</b>, <b class="c-miss">pominięta</b>, a bieżąca nuta jest podświetlona na niebiesko. Na dole ekranu stroik pokazuje, jaki dźwięk teraz grasz. Strzałka nad nutą pokazuje, czy grasz za wysoko (↑) czy za nisko (↓).</p>
+  </div>
+  <p class="tip" id="lnWaitTip" hidden>Zagraj podświetloną nutę i przytrzymaj ją chwilę — gdy zabrzmi czysto, aplikacja przejdzie do następnej. Stroik na dole pokazuje, czy poprawić palec w górę, czy w dół. 🔊 zagra Ci nutę wzorcową, „Pomiń” przeskoczy dalej (także klawisz →). Powtórzoną nutę zagraj nowym pociągnięciem smyczka.</p>
+  <p class="tip" id="lnTempoTip">Nastrój najpierw skrzypce (Narzędzia → Stroik). Po jednym takcie odliczania zacznij grać — kursor pokazuje, gdzie jesteś. Nuty zmienią kolor: <b class="c-good">dobrze</b>, <b class="c-ok">prawie</b>, <b class="c-bad">źle</b>, <b class="c-miss">pominięta</b>, a bieżąca nuta jest podświetlona na niebiesko. Na dole ekranu stroik pokazuje, jaki dźwięk teraz grasz. Strzałka nad nutą pokazuje, czy grasz za wysoko (↑) czy za nisko (↓).</p>
   <div class="acts"><button class="btn" value="cancel">Anuluj</button><button class="btn primary" id="lnGo" value="go">Start</button></div>
 </form></dialog>
 
