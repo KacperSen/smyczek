@@ -163,6 +163,8 @@ body.learning #learnBtn{background:var(--danger);border-color:var(--danger);colo
 #lrWeak{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #lrWeak .lab{flex-basis:100%;padding:0;font-size:13px}
 @media print{ #score .evl{display:none} #score .nt[class*=ev-]{color:inherit} }
+#score > svg.sys{display:block;width:100%;height:auto;break-inside:avoid;page-break-inside:avoid}
+@media print{ #score .nt.playing{color:inherit} #score .nt.playing .hit{fill:transparent!important;stroke:none} }
 /* bieżąca nuta (odtwarzanie i tryb nauki) */
 #score .nt.playing{color:var(--cur)}
 #score .nt.playing .hit{fill:#1769c21f;stroke:#1769c266;stroke-width:1.5}

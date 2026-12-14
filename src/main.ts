@@ -70,11 +70,12 @@ function measureAtInsert(at: number): number {
 
 // ---------- rysowanie ----------
 const svg = $('#score') as unknown as SVGSVGElement;
+let printWidth = 0;   // >0: układ do druku o stałej szerokości
 function render() {
   if (sel >= notes().length) sel = notes().length - 1;
   if (anchor >= notes().length) anchor = notes().length - 1;
   if (sel < 0) anchor = -1;
-  const W = svg.clientWidth || (svg.parentNode as HTMLElement).clientWidth;
+  const W = printWidth || svg.clientWidth || (svg.parentNode as HTMLElement).clientWidth;
   R = renderScore(score, { width: W, active: ap, inSel: (_p, i) => inSel(i), names: view.names, fing: view.fing });
   svg.setAttribute('viewBox', `0 0 ${R.width} ${R.height}`);
   svg.setAttribute('width', String(R.width));
@@ -1007,6 +1008,35 @@ $<HTMLInputElement>('#file').onchange = async e => {
   el.value = '';
 };
 on('#pdfBtn', () => { sel = anchor = -1; render(); setTimeout(() => window.print(), 50); });
+
+// Druk: jeden wysoki obrazek nie dzieli się na strony, więc każdy wiersz nut (system) staje się osobnym SVG,
+// a strony łamią się między wierszami.
+const PRINT_W = 860;
+let printBox: HTMLDivElement | null = null;
+function preparePrint() {
+  if (printBox || !R) return;
+  printWidth = PRINT_W; render();
+  const res = R!, inner = svg.innerHTML;
+  const box = document.createElement('div');
+  const tops = res.systems.map(sy => sy.oy);
+  box.innerHTML = tops.map((oy, k) => {
+    const h = (k + 1 < tops.length ? tops[k + 1] : res.height) - oy;
+    return `<svg class="sys" viewBox="0 ${oy} ${res.width} ${h}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+  }).join('');
+  // style nut są przypięte do #score – na czas druku to identyfikator kontenera z wierszami
+  svg.id = 'score-screen'; svg.style.display = 'none';
+  box.id = 'score';
+  svg.after(box);
+  printBox = box;
+}
+function finishPrint() {
+  if (!printBox) return;
+  printBox.remove(); printBox = null;
+  svg.id = 'score'; svg.style.display = '';
+  printWidth = 0; render();
+}
+window.addEventListener('beforeprint', preparePrint);
+window.addEventListener('afterprint', finishPrint);
 on('#pngBtn', exportPNG);
 on('#midiBtn', exportMIDI);
 on('#shareBtn', shareLink);
