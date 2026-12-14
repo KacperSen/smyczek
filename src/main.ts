@@ -27,7 +27,10 @@ function load(): Score | null { try { return normalize(JSON.parse(localStorage.g
 let score: Score = load() || demo();
 let ap = 0;                                  // edytowana pięciolinia
 const notes = () => score.parts[ap].notes;
-const view = { names: false, fing: true };
+const VIEW = 'smyczek-widok';
+const view = { names: false, fing: true, density: 1 };
+try { Object.assign(view, JSON.parse(localStorage.getItem(VIEW) || '{}')); } catch { /* brak */ }
+const saveView = () => { try { localStorage.setItem(VIEW, JSON.stringify(view)); } catch { /* pełna pamięć */ } };
 const cur: { dur: Dur; dot: boolean; tup: boolean } = { dur: 8, dot: false, tup: false };
 const opts = { speed: 1, loop: false, metro: false, count: false };
 let sel = -1, anchor = -1, selExplicit = false, rangeMode = false, clip: Note[] | null = null;
@@ -76,7 +79,7 @@ function render() {
   if (anchor >= notes().length) anchor = notes().length - 1;
   if (sel < 0) anchor = -1;
   const W = printWidth || svg.clientWidth || (svg.parentNode as HTMLElement).clientWidth;
-  R = renderScore(score, { width: W, active: ap, inSel: (_p, i) => inSel(i), names: view.names, fing: view.fing, compact: printWidth > 0 });
+  R = renderScore(score, { width: W, active: ap, inSel: (_p, i) => inSel(i), names: view.names, fing: view.fing, density: view.density, compact: printWidth > 0 });
   svg.setAttribute('viewBox', `0 0 ${R.width} ${R.height}`);
   svg.setAttribute('width', String(R.width));
   svg.setAttribute('height', String(R.height));
@@ -172,6 +175,7 @@ function updateUI() {
   tog('#measBtn', sm && sm[0] > 0 && (attr(sm[0]).keyChanged || attr(sm[0]).tsChanged), !!sm && sm[0] > 0);
   $('#namesBtn').classList.toggle('on', view.names);
   $('#fingBtn').classList.toggle('on', view.fing);
+  document.querySelectorAll<HTMLElement>('[data-dens]').forEach(b => b.classList.toggle('on', Number(b.dataset.dens) === view.density));
   $('#loopBtn').classList.toggle('on', opts.loop);
   $('#metroBtn').classList.toggle('on', opts.metro);
   $('#countBtn').classList.toggle('on', opts.count);
@@ -989,8 +993,11 @@ $('#learnRes').addEventListener('close', () => {
 on('#loopBtn', () => { opts.loop = !opts.loop; updateUI(); });
 on('#metroBtn', () => { opts.metro = !opts.metro; updateUI(); });
 on('#countBtn', () => { opts.count = !opts.count; updateUI(); });
-on('#namesBtn', () => { view.names = !view.names; render(); });
-on('#fingBtn', () => { view.fing = !view.fing; render(); });
+on('#namesBtn', () => { view.names = !view.names; saveView(); render(); });
+on('#fingBtn', () => { view.fing = !view.fing; saveView(); render(); });
+document.querySelectorAll<HTMLElement>('[data-dens]').forEach(b => b.addEventListener('click', () => {
+  view.density = Number(b.dataset.dens); saveView(); render();
+}));
 $<HTMLInputElement>('#title').oninput = e => { score.title = (e.target as HTMLInputElement).value; save(); };
 $<HTMLInputElement>('#composer').oninput = e => { score.composer = (e.target as HTMLInputElement).value; save(); };
 on('#selAllBtn', selectAll);

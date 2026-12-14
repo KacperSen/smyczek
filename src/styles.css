@@ -42,6 +42,7 @@ details.menu summary::-webkit-details-marker{display:none}
 details.menu summary::after{content:"▾";font-size:10px;margin-left:2px;opacity:.6}
 .pop{position:fixed;z-index:20;min-width:210px;background:#fff;border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 30px #0000001f;padding:5px;display:flex;flex-direction:column}
 .pop button{justify-content:flex-start;width:100%;height:38px}
+.pop .popLbl{font-size:12px;color:var(--muted);padding:4px 10px 2px}
 .pop hr{border:0;border-top:1px solid var(--border);margin:4px 2px;width:auto}
 
 main{max-width:1100px;margin:22px auto 60px;padding:0 16px}

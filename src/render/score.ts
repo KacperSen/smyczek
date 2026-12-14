@@ -13,7 +13,8 @@ export interface RenderOpts {
   inSel: (p: number, i: number) => boolean;
   names: boolean;                              // nazwy dźwięków pod nutami
   fing: boolean;                               // palcowanie automatyczne
-  compact?: boolean;                           // druk: podpisy pod nutami tuż pod najniższym elementem wiersza
+  compact?: boolean;
+  density?: number;                            // 1 = zwykłe odstępy między nutami, mniej = ciaśniej                           // druk: podpisy pod nutami tuż pod najniższym elementem wiersza
 }
 
 export interface StaffHit { p: number; oy: number; heads: { i: number; x: number }[] }
@@ -45,6 +46,7 @@ export function renderScore(score: Score, o: RenderOpts): RenderResult {
   const narrow = W < 560;
   const X0 = PAD + (multi ? (narrow ? 44 : 72) : 0);
   const avail = W - X0 - PAD;
+  const dens = o.density ?? 1;
   const sysH = NP * SYS_H;
 
   // 1) szerokości taktów – momenty wyrównane między pięcioliniami
@@ -66,7 +68,7 @@ export function renderScore(score: Score, o: RenderOpts): RenderResult {
     });
     const times = [...pre.keys()].sort((a, b) => a - b);
     const x = new Map<number, number>();
-    const span = (p: number, i: number, t: number) => (pre.get(t)! - ownPre(an[p].info[i].show)) + noteW(parts[p].notes[i], an[p].info[i].show);
+    const span = (p: number, i: number, t: number) => (pre.get(t)! - ownPre(an[p].info[i].show)) + noteW(parts[p].notes[i], an[p].info[i].show) * dens;
     const lastOf: ({ i: number; t: number } | null)[] = parts.map(() => null);
     times.forEach((t, k) => {
       let v = k ? x.get(times[k - 1])! + 2 : 0;
