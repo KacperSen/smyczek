@@ -13,6 +13,7 @@ export interface RenderOpts {
   inSel: (p: number, i: number) => boolean;
   names: boolean;                              // nazwy dźwięków pod nutami
   fing: boolean;                               // palcowanie automatyczne
+  compact?: boolean;                           // druk: podpisy pod nutami tuż pod najniższym elementem wiersza
 }
 
 export interface StaffHit { p: number; oy: number; heads: { i: number; x: number }[] }
@@ -121,6 +122,32 @@ export function renderScore(score: Score, o: RenderOpts): RenderResult {
   // 5) systemy, pięciolinie i nuty
   let out = '';
   const hits: SystemHit[] = [];
+  // Wiersze podpisów pod pięciolinią (dynamika/widełki, nazwy, palce, struny) – względem dolnej linii.
+  // Na ekranie stoją w stałym miejscu; w trybie zwartym (druk) układamy tylko potrzebne wiersze,
+  // tuż pod najniższym elementem danego wiersza nut.
+  interface Rows { hp: number; dyn: number; names: number; fing: number; str: number }
+  const rows: Rows[][] = systems.map(() => parts.map(() => ({ hp: 38, dyn: 44, names: 62, fing: 78, str: 89 })));
+  if (o.compact) systems.forEach((s, si) => parts.forEach((part, p) => {
+    const oy = s.oy + p * SYS_H, B = oy + STAFF_TOP + 48;
+    let low = B, dyn = false, fing = false, str = false;
+    for (const c of s.cols) for (const i of an[p].ms[c.mi]?.idx ?? []) {
+      const n = part.notes[i];
+      if (n.dyn || n.hp) dyn = true;
+      if (n.rest) continue;
+      if (o.fing || n.fing != null) fing = str = true;
+      if (n.str) str = true;
+      low = Math.max(low, oy + yOf(n.step) + 8);
+      const st = stem(p, i);
+      if (!st.up) low = Math.max(low, st.ey + 4);
+    }
+    // łuki i widełki pod nutami mogą sięgać nieco niżej
+    let c = low - B + 6;
+    const r = rows[si][p];
+    if (dyn) { r.dyn = c + 14; r.hp = r.dyn - 6; c = r.dyn + 4; }
+    if (o.names) { r.names = c + 13; c = r.names + 2; }
+    if (fing) { r.fing = c + 13; c = r.fing; }
+    if (str) r.str = c + 11;
+  }));
   systems.forEach((s, si) => {
     const first = s.cols[0].mi, a0 = attr(first);
     const hit: SystemHit = { oy: s.oy, minX: X0 + s.head - 6, first, staves: [] };
@@ -130,7 +157,7 @@ export function renderScore(score: Score, o: RenderOpts): RenderResult {
     }
     parts.forEach((part, p) => {
       const notes = part.notes, info = an[p].info;
-      const oy = s.oy + p * SYS_H, T = oy + STAFF_TOP, B = T + 48;
+      const oy = s.oy + p * SYS_H, T = oy + STAFF_TOP, B = T + 48, rw = rows[si][p];
       const staff: StaffHit = { p, oy, heads: [] };
       out += `<g class="staff">`;
       for (let k = 0; k < 5; k++) { const y = T + k * 12; out += `<line x1="${X0}" x2="${X0 + avail}" y1="${y}" y2="${y}"/>`; }
@@ -168,16 +195,16 @@ export function renderScore(score: Score, o: RenderOpts): RenderResult {
           out += `<g id="n${p}-${i}" class="nt${p === o.active && o.inSel(p, i) ? ' sel' : ''}" data-p="${p}" data-i="${i}" fill="currentColor">`;
           out += `<rect class="hit" x="${hx - 12}" y="${oy + 12}" width="24" height="${SYS_H - 28}" rx="5"/>`;
           out += n.rest ? restSVG(n, hx, oy) : noteBody(n, info[i].show, hx, oy, stem(p, i));
-          if (n.dyn) out += `<text class="dyn" x="${hx}" y="${B + 44}">${n.dyn}</text>`;
+          if (n.dyn) out += `<text class="dyn" x="${hx}" y="${B + rw.dyn}">${n.dyn}</text>`;
           const above = [n.pos ? n.pos + ' poz.' : '', n.tech === 'pizz' ? 'pizz.' : n.tech === 'arco' ? 'arco' : ''].filter(Boolean).join('  ');
           if (above) out += `<text class="tech" x="${hx - 7}" y="${oy + 48}">${above}</text>`;
           if (!n.rest) {
-            if (o.names) out += `<text class="lbl" x="${hx}" y="${B + 62}">${pitchName(n.step, info[i].eff)}</text>`;
+            if (o.names) out += `<text class="lbl" x="${hx}" y="${B + rw.names}">${pitchName(n.step, info[i].eff)}</text>`;
             const auto = fingering(midiOf(n.step, info[i].eff));
             const f = n.fing ?? (o.fing ? auto?.f : null);
             const st = n.str ?? (o.fing || n.fing ? auto?.s : null);
-            if (f != null) out += `<text class="fing${n.fing ? ' man' : ''}" x="${hx}" y="${B + 78}">${f}</text>`;
-            if (st) out += `<text class="str" x="${hx}" y="${B + 89}">${st}</text>`;
+            if (f != null) out += `<text class="fing${n.fing ? ' man' : ''}" x="${hx}" y="${B + rw.fing}">${f}</text>`;
+            if (st) out += `<text class="str" x="${hx}" y="${B + rw.str}">${st}</text>`;
           }
           out += `</g>`;
         }
@@ -280,7 +307,7 @@ export function renderScore(score: Score, o: RenderOpts): RenderResult {
         if (x2 - x1 < 6) continue;
         const f = (k: number) => (k - a) / Math.max(1, b - a);
         const w1 = 6 * (cresc ? f(k0) : 1 - f(k0)), w2 = 6 * (cresc ? f(k1) : 1 - f(k1));
-        const y = P[k0].oy + STAFF_TOP + 48 + 38;
+        const y = P[k0].oy + STAFF_TOP + 48 + rows[P[k0].si][p].hp;
         extra += `<path d="M${x2},${y - w2} L${x1},${y - w1} M${x1},${y + w1} L${x2},${y + w2}" fill="none" style="stroke:var(--ink)" stroke-width="1.2"/>`;
       }
     }

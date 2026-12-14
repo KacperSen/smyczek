@@ -76,7 +76,7 @@ function render() {
   if (anchor >= notes().length) anchor = notes().length - 1;
   if (sel < 0) anchor = -1;
   const W = printWidth || svg.clientWidth || (svg.parentNode as HTMLElement).clientWidth;
-  R = renderScore(score, { width: W, active: ap, inSel: (_p, i) => inSel(i), names: view.names, fing: view.fing });
+  R = renderScore(score, { width: W, active: ap, inSel: (_p, i) => inSel(i), names: view.names, fing: view.fing, compact: printWidth > 0 });
   svg.setAttribute('viewBox', `0 0 ${R.width} ${R.height}`);
   svg.setAttribute('width', String(R.width));
   svg.setAttribute('height', String(R.height));
@@ -1019,9 +1019,26 @@ function preparePrint() {
   const res = R!, inner = svg.innerHTML;
   const box = document.createElement('div');
   const tops = res.systems.map(sy => sy.oy);
+  const ends = tops.map((oy, k) => k + 1 < tops.length ? tops[k + 1] : res.height);
+  // Każdy wiersz ma na ekranie stały zapas miejsca (na linie dodane, oceny, kursor) –
+  // do druku przycinamy go do tego, co faktycznie jest narysowane.
+  const lo = tops.map(() => Infinity), hi = tops.map(() => -Infinity);
+  svg.querySelectorAll<SVGGraphicsElement>('line,path,ellipse,circle,rect,text,polygon').forEach(el => {
+    if (el.closest('.hit,.evl,#ghost')) return;
+    let b: DOMRect;
+    try { b = el.getBBox(); } catch { return; }
+    if (!b.width && !b.height) return;
+    // klucz jest skalowany transformacją (fitClefs), getBBox podaje rozmiar sprzed niej
+    if (el.classList.contains('clef')) b = new DOMRect(0, Number(el.dataset.y), 0, 86);
+    const mid = b.y + b.height / 2, k = tops.findIndex((oy, j) => mid >= oy && mid < ends[j]);
+    if (k < 0) return;
+    lo[k] = Math.min(lo[k], b.y); hi[k] = Math.max(hi[k], b.y + b.height);
+  });
+  const M = 10;
   box.innerHTML = tops.map((oy, k) => {
-    const h = (k + 1 < tops.length ? tops[k + 1] : res.height) - oy;
-    return `<svg class="sys" viewBox="0 ${oy} ${res.width} ${h}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+    const y0 = isFinite(lo[k]) ? Math.max(oy, lo[k] - M) : oy;
+    const y1 = isFinite(hi[k]) ? Math.min(ends[k], hi[k] + M) : ends[k];
+    return `<svg class="sys" viewBox="0 ${y0} ${res.width} ${y1 - y0}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
   }).join('');
   // style nut są przypięte do #score – na czas druku to identyfikator kontenera z wierszami
   svg.id = 'score-screen'; svg.style.display = 'none';
